@@ -1,4 +1,4 @@
-import { splitFileDiffs, extractPathFromFileDiff } from './git.mjs';
+import { splitFileDiffs, extractPathsFromFileDiff } from './git.mjs';
 
 /** Paths never sent to breaking-change detection unless the config says otherwise (CI workflows can't break API consumers). */
 export const DEFAULT_BREAKING_EXCLUDE = Object.freeze([
@@ -86,8 +86,10 @@ export function filterDiffByFiles(diffText, filter) {
   const kept = [];
   const excluded = [];
   for (const fileDiff of splitFileDiffs(diffText)) {
-    const path = extractPathFromFileDiff(fileDiff);
-    if (path && !isAnalyzed(path, { include, exclude })) excluded.push(path);
+    const paths = extractPathsFromFileDiff(fileDiff);
+    // A rename is kept when either side needs review (src/api.ts → docs/api.ts still breaks callers of the old path).
+    const skip = paths && ![paths.oldPath, paths.newPath].some((p) => isAnalyzed(p, { include, exclude }));
+    if (skip) excluded.push(paths.newPath);
     else kept.push(fileDiff);
   }
   return { diff: excluded.length === 0 ? diffText : kept.join(''), excluded };
