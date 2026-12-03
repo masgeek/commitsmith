@@ -13,7 +13,7 @@ import { prepareBreakingInput, MAX_BREAKING_FILES } from './breaking.mjs';
  * only lockfiles are left out — because missing tests are part of a review.
  */
 export function prepareReviewInput() {
-  return prepareBreakingInput({ flag: '--review', rangeDiff: getBranchDiff });
+  return prepareBreakingInput({ flag: '--review', rangeDiff: getBranchDiff, applyFilter: false });
 }
 
 const ICON = { high: chalk.red('● high  '), medium: chalk.yellow('● medium'), low: chalk.blue('● low   ') };
