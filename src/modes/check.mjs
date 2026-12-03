@@ -16,6 +16,8 @@ import { callModel } from '../providers/index.mjs';
 import { ALLOWED_TYPES, BREAKING_GITMOJI } from '../constants.mjs';
 import { releaseNotesFromRef, releaseNotesBranch } from '../cli-args.mjs';
 import { die } from '../die.mjs';
+import { filterDiffByFiles } from '../exclude.mjs';
+import { getEffectiveRules } from '../generate.mjs';
 
 /** Range scans make one model call per commit; cap the cost and say so. */
 export const MAX_RANGE_COMMITS = 50;
@@ -50,14 +52,21 @@ export function findCommitIssues(message, parsed) {
 }
 
 async function classify(diff, label) {
+  // The model always sees the FULL diff (every change still counts for type and message). Files filtered by
+  // breakingInclude / breakingExclude only stop counting towards "breaking": the prompt says so, and when
+  // nothing analyzable changed the commit can't be expected to be breaking.
+  const { BREAKING_FILES } = await loadConfig();
+  const { diff: filtered, excluded } = filterDiffByFiles(diff, BREAKING_FILES);
+  const onlyExcluded = excluded.length > 0 && !filtered.trim();
   let raw;
   try {
-    raw = await callModel(buildPrompt(diff), label);
+    raw = await callModel(buildPrompt(diff, '', await getEffectiveRules()), label);
   } catch (err) {
     die(err.message);
   }
   const parsed = parseModelJson(raw);
   if (!parsed) die('Model returned an unparseable classification. Try again or check COMMITSMITH_MODEL.');
+  if (onlyExcluded) parsed.breaking = false;
   return parsed;
 }
 
