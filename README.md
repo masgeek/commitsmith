@@ -50,7 +50,7 @@ templates or config-loading machinery in the way.
 
 ## Requirements
 
-- Node.js **18+** (uses native `fetch`)
+- Node.js **^22.18.0 || >=24.0.0** (see `engines` in `package.json`; uses native `fetch`)
 - Git
 - One of:
   - [Ollama](https://ollama.com) running locally with a pulled model (default provider):
@@ -372,9 +372,8 @@ Test on a low-stakes branch or file before trusting it on real work, or use
 `commitsmith --split-hunks --dry-run` previews the detected hunks and their
 generated messages without running `git reset`, `git apply --cached`, or any
 commit — your staged changes are left exactly as they were. Only supported
-with `--split-hunks` (the only mode that mutates the index as part of
-generating messages); passing it with other modes prints a warning and is
-otherwise ignored.
+with `--split-hunks` and `--pr`; passing it with any other mode is rejected
+before anything runs.
 
 ---
 
