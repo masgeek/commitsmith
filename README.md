@@ -371,8 +371,10 @@ Test on a low-stakes branch or file before trusting it on real work, or use
 
 `commitsmith --split-hunks --dry-run` previews the detected hunks and their
 generated messages without running `git reset`, `git apply --cached`, or any
-commit — your staged changes are left exactly as they were. Only supported
-with `--split-hunks` and `--pr`; passing it with any other mode is rejected
+commit — your staged changes are left exactly as they were. With `--pr` it
+previews the title and description without opening or updating the pull
+request. Only supported with `--split-hunks` and `--pr`; passing it with any
+other mode, or combining it with `--commit`, `--create` or `-y`, is rejected
 before anything runs.
 
 ---
@@ -1098,9 +1100,9 @@ and `default_bump: false` skips the release when only docs/test/ci/style/chore l
 pushes an annotated, unprefixed tag and creates the GitHub Release with the changelog as
 its body. (`commitsmith --bump` and the reusable `release/` action apply the same rules
 locally or in other projects.) When the release is published,
-`.github/workflows/publish-npm.yml` pins `package.json` to that tag in the CI
-checkout (so the committed version doesn't have to match), runs `pnpm test`
-plus the `--help` smoke test, then stages the publish with
+`.github/workflows/publish-npm.yml` runs `pnpm test` plus the `--help` smoke
+test, pins `package.json` to that tag in the CI checkout (so the committed
+version doesn't have to match), then stages the publish with
 `npm stage publish --provenance --access public` via npm Trusted Publishing
 (OIDC) — no long-lived `NPM_TOKEN`. A maintainer must still run
 `npm stage approve <stage-id>` (or approve on npmjs.com with 2FA); the

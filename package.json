@@ -47,7 +47,7 @@
     "release-notes": "node commitsmith.mjs --release-notes",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "format:staged": "prettier --write --ignore-unknown $(git diff --name-only --cached --diff-filter=ACMR)",
+    "format:staged": "node scripts/format-staged.mjs",
     "test:syntax": "node scripts/check-syntax.mjs",
     "test:unit": "node --test \"test/**/*.test.mjs\"",
     "test": "node scripts/check-syntax.mjs && node --test \"test/**/*.test.mjs\"",
