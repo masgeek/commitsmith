@@ -8,13 +8,16 @@ import { detectBreakingFilters } from '../exclude-detect.mjs';
 import { mergeConfigFile } from './init-github.mjs';
 import { cancelled } from '../wizard-ui.mjs';
 
+/** Repo files as root-relative paths (what diff paths and the saved patterns match), wherever the command is run from. */
 function trackedFiles() {
   try {
-    return execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], {
+    const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
+    return execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
+      cwd: root,
       encoding: 'utf8',
       maxBuffer: 1024 * 1024 * 50,
     })
-      .split('\n')
+      .split('\0')
       .filter(Boolean);
   } catch {
     return null;

@@ -107,6 +107,8 @@ export async function run() {
   const breakingInput = breakingMode ? await prepareBreakingInput() : null;
   const prInput = prMode ? await preparePullRequest() : null;
   const reviewInput = reviewMode ? await prepareReviewInput() : null;
+  // Everything changed is excluded from breaking-change detection: report success without needing a provider.
+  if (breakingInput && !breakingInput.diff.trim()) return runBreakingMode(breakingInput);
   await assertProviderReachable();
 
   if (amendMode) return runAmendMode();

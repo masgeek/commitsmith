@@ -136,12 +136,20 @@ export function unquoteGitPath(quoted) {
   return Buffer.from(bytes).toString('utf8');
 }
 
-/** The "b/" path of a file diff, also when Git quoted the header (names with non-ASCII characters, tabs or quotes). */
-export function extractPathFromFileDiff(fileDiff) {
-  const match = fileDiff.match(/^diff --git (?:"(?:[^"\\]|\\.)*"|a\/.+?) ("b\/(?:[^"\\]|\\.)*"|b\/.+)$/m);
+/**
+ * The old ("a/") and new ("b/") paths of a file diff, also when Git quoted the header (names with non-ASCII
+ * characters, tabs or quotes). They differ for a rename. Null when there is no diff header.
+ */
+export function extractPathsFromFileDiff(fileDiff) {
+  const match = fileDiff.match(/^diff --git ("(?:[^"\\]|\\.)*"|a\/.+?) ("b\/(?:[^"\\]|\\.)*"|b\/.+)$/m);
   if (!match) return null;
-  const target = match[1].startsWith('"') ? unquoteGitPath(match[1]) : match[1];
-  return target.slice(2);
+  const plain = (token) => (token.startsWith('"') ? unquoteGitPath(token) : token).slice(2);
+  return { oldPath: plain(match[1]), newPath: plain(match[2]) };
+}
+
+/** The "b/" (new) path of a file diff. */
+export function extractPathFromFileDiff(fileDiff) {
+  return extractPathsFromFileDiff(fileDiff)?.newPath ?? null;
 }
 
 export function commitWithMessage(message, pathspec) {

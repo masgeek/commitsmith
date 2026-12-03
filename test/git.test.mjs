@@ -237,3 +237,12 @@ test('changelog from real tags: unreleased first, then every tag newest to oldes
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('extractPathsFromFileDiff returns both sides of a rename', async () => {
+  const { extractPathsFromFileDiff } = await import('../src/git.mjs');
+  assert.deepEqual(extractPathsFromFileDiff('diff --git a/src/a.ts b/docs/a.ts\n'), {
+    oldPath: 'src/a.ts',
+    newPath: 'docs/a.ts',
+  });
+  assert.equal(extractPathsFromFileDiff('nope'), null);
+});

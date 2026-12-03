@@ -91,3 +91,12 @@ test('detectBreakingFilters suggests **/folder/** when matches are nested too', 
   const top = detectBreakingFilters(['src/a.js', 'test/a.js']);
   assert.ok(top.excludes.some((e) => e.pattern === 'test/**'));
 });
+
+test('filterDiffByFiles keeps a rename when either side is analyzed', () => {
+  const rename =
+    'diff --git a/src/api.ts b/docs/api.ts\nsimilarity index 90%\nrename from src/api.ts\nrename to docs/api.ts\n';
+  const filter = { exclude: ['docs/**'] };
+  assert.equal(filterDiffByFiles(rename, filter).excluded.length, 0);
+  const bothDocs = 'diff --git a/docs/a.ts b/docs/b.ts\nrename from docs/a.ts\nrename to docs/b.ts\n';
+  assert.deepEqual(filterDiffByFiles(bothDocs, filter).excluded, ['docs/b.ts']);
+});
