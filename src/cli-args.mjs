@@ -6,6 +6,7 @@ export const noSecretGuard = args.includes('--no-secret-guard');
 export const forceInteractive = args.includes('--interactive');
 export const initMode = args[0] === 'init';
 export const initGithubMode = args[0] === 'init' && args[1] === 'github';
+export const initBreakingMode = args[0] === 'init' && args[1] === 'breaking';
 export const useMode = args[0] === 'use';
 export let shouldCommit = args.includes('--commit') || args.includes('-y');
 export let autoYes = args.includes('-y');
@@ -87,7 +88,28 @@ const maxCharsRaw = readFlag('--max-chars');
 const maxCharsValid = maxCharsRaw !== null && /^[1-9]\d*$/.test(maxCharsRaw);
 if (maxCharsRaw !== null && !maxCharsValid) releaseNotesArgErrors.push('--max-chars must be a positive integer.');
 export const releaseNotesMaxChars = maxCharsValid ? Number(maxCharsRaw) : null;
-export const releaseNotesCopy = args.includes('--copy');
+/** All values of a repeatable flag (`--name a --name=b,c`), comma lists split. */
+export function flagValues(argv, name) {
+  const out = [];
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    let v = null;
+    if (a === name) {
+      v = argv[i + 1];
+      if (v === undefined || (v.startsWith('-') && v !== '-')) {
+        releaseNotesArgErrors.push(`${name} requires a value.`);
+        continue;
+      }
+      i++;
+    } else if (a.startsWith(`${name}=`)) v = a.slice(name.length + 1);
+    if (v) out.push(...v.split(',').map((s) => s.trim()).filter(Boolean));
+  }
+  return out;
+}
+/** `--breaking-exclude <glob>` / `--breaking-include <.ext|glob>` (repeatable): override config for this run. */
+export const breakingExcludeFlags = flagValues(args, '--breaking-exclude');
+export const breakingIncludeFlags = flagValues(args, '--breaking-include');
+export const releaseNotesCopy =args.includes('--copy');
 export const releaseNotesOutput = readFlag('--output');
 const storeRaw = readFlag('--store');
 if (storeRaw !== null && !Object.hasOwn(STORE_PRESETS, storeRaw)) {
