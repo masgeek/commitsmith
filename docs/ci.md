@@ -248,11 +248,11 @@ running them on pull requests, not on every push.
 
 ## How this repository does it
 
-| Workflow           | Trigger                   | Does                                                                                                |
-| ------------------ | ------------------------- | --------------------------------------------------------------------------------------------------- |
-| `ci-check.yml`     | every push and PR         | `pnpm test`, `--help` smoke test, `package.json` validation, `pnpm audit --production`, `pnpm pack` |
-| `bump-version.yml` | CI succeeded on `main`    | tags and releases with `masgeek/github-tag-action@release` (rules above, App token)                 |
-| `publish-npm.yml`  | release published         | stages the npm publish; a maintainer approves it                                                    |
-| `next-release.yml` | CI succeeded on `develop` | opens a "Release: …" PR into `main`                                                                 |
+| Workflow           | Trigger                   | Does                                                                                                                     |
+| ------------------ | ------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `ci-check.yml`     | every push and PR         | `pnpm format:check`, `pnpm test`, `--help` smoke test, `package.json` validation, `pnpm audit --production`, `pnpm pack` |
+| `bump-version.yml` | CI succeeded on `main`    | tags and releases with `masgeek/github-tag-action@release` (rules above, App token)                                      |
+| `publish-npm.yml`  | release published         | stages the npm publish; a maintainer approves it                                                                         |
+| `next-release.yml` | CI succeeded on `develop` | opens a "Release: …" PR into `main`                                                                                      |
 
 See [Release process](../README.md#release-process) in the README for the full picture.
