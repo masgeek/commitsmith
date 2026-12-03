@@ -105,5 +105,6 @@ export function ruleLines(rules) {
   }
   // Optional hints added by generate.mjs: this repo's recent commit style and the scope the changed paths point at.
   lines.push(...scopeLines(rules.scopeHint), ...styleLines(rules.styleExamples));
+  if (rules.breakingFilesLine) lines.push(rules.breakingFilesLine);
   return lines;
 }
