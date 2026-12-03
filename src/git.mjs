@@ -26,9 +26,20 @@ export function getStagedDiff(pathspec) {
   return diff;
 }
 
+/** File names from `git diff … --name-only`, read with -z so names are never quoted or escaped. */
+function nameOnly(extraArgs) {
+  return execFileSync('git', ['diff', ...extraArgs, '--name-only', '-z'], { encoding: 'utf8' })
+    .split('\0')
+    .filter(Boolean);
+}
+
+export function getUnstagedFiles() {
+  return nameOnly([]);
+}
+
 export function getStagedFiles() {
   try {
-    return execFileSync('git', ['diff', '--staged', '--name-only'], { encoding: 'utf8' }).split('\n').filter(Boolean);
+    return nameOnly(['--staged']);
   } catch {
     return [];
   }

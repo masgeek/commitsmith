@@ -1,5 +1,11 @@
 import { execFileSync } from 'node:child_process';
-import { getFileDiffs, extractPathFromFileDiff, parseFileDiffIntoHunks, commitWithMessage } from '../git.mjs';
+import {
+  getFileDiffs,
+  getUnstagedFiles,
+  extractPathFromFileDiff,
+  parseFileDiffIntoHunks,
+  commitWithMessage,
+} from '../git.mjs';
 import { generateMessageForDiffText, generateMessageFor } from '../generate.mjs';
 import { confirmWithEdit } from '../ui.mjs';
 import { shouldCommit, dryRun } from '../cli-args.mjs';
@@ -22,9 +28,7 @@ export async function runSplitHunksMode() {
     // below (`git add -- <file>`) stages the ENTIRE file, not just the
     // captured hunks, so any unstaged changes present on these files would
     // silently ride along into a commit the user never asked for.
-    const unstagedFiles = new Set(
-      execFileSync('git', ['diff', '--name-only'], { encoding: 'utf8' }).split('\n').filter(Boolean)
-    );
+    const unstagedFiles = new Set(getUnstagedFiles());
     const conflicting = fileDiffs.map(extractPathFromFileDiff).filter((f) => f && unstagedFiles.has(f));
     if (conflicting.length > 0) {
       die(
