@@ -23,6 +23,7 @@ import {
 } from './parsing.mjs';
 import { appendFooter, extractTicket, withTicketFooter } from './tickets.mjs';
 import { callModel } from './providers/index.mjs';
+import { filterDiffByFiles, filterPromptLine } from './exclude.mjs';
 import { die } from './die.mjs';
 
 let styleCache = null;
@@ -63,8 +64,9 @@ export async function inferScopeFor(files, rules = null) {
  * their paths point at.
  */
 export async function getEffectiveRules({ files = [] } = {}) {
-  const { RULES } = await loadConfig();
+  const { RULES, BREAKING_FILES } = await loadConfig();
   const rules = { ...RULES, gitmoji: RULES.gitmoji && !noGitmoji, styleExamples: await getStyleExamples() };
+  rules.breakingFilesLine = breakingDetectionEnabled ? filterPromptLine(BREAKING_FILES) : '';
   rules.scopeHint = await inferScopeFor(files, rules);
   return rules;
 }
@@ -102,9 +104,14 @@ export async function addBreakingFooterIfNeeded(message, diff, label) {
   if (!breakingDetectionEnabled) return { message, breaking: false };
   if (isBreakingMessage(message)) return { message, breaking: true };
 
+  // Only the files allowed by breakingInclude / breakingExclude are reviewed (default: everything except .github/**).
+  const { BREAKING_FILES } = await loadConfig();
+  const { diff: reviewDiff, excluded } = filterDiffByFiles(diff, BREAKING_FILES);
+  if (excluded.length > 0 && !reviewDiff.trim()) return { message, breaking: false };
+
   let review;
   try {
-    review = parseBreakingResult(await callModel(buildBreakingPrompt(diff), `breaking-change review: ${label}`.slice(0, 70)));
+    review = parseBreakingResult(await callModel(buildBreakingPrompt(reviewDiff), `breaking-change review: ${label}`.slice(0, 70)));
   } catch (err) {
     console.warn(`Skipping the breaking-change review (${err.message}).`);
     return { message, breaking: false };
