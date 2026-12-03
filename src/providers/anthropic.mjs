@@ -30,7 +30,9 @@ export async function callAnthropicOnce(prompt, model, spinner) {
           if (!data) return '';
           try {
             const event = JSON.parse(data);
-            return event.type === 'content_block_delta' && typeof event.delta?.text === 'string' ? event.delta.text : '';
+            return event.type === 'content_block_delta' && typeof event.delta?.text === 'string'
+              ? event.delta.text
+              : '';
           } catch {
             return '';
           }

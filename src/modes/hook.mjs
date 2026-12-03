@@ -7,7 +7,8 @@ import { die } from '../die.mjs';
 /** Present in every hook we write, so we only ever touch our own. */
 export const HOOK_MARKER = '# commitsmith-managed hook';
 
-const header = (what) => `#!/bin/sh\n${HOOK_MARKER}\n# ${what}\n# Remove with: commitsmith hook uninstall (bypass once with --no-verify)\n`;
+const header = (what) =>
+  `#!/bin/sh\n${HOOK_MARKER}\n# ${what}\n# Remove with: commitsmith hook uninstall (bypass once with --no-verify)\n`;
 // If commitsmith isn't on PATH the hook does nothing rather than blocking git.
 const guardPath = 'command -v commitsmith >/dev/null 2>&1 || exit 0\n';
 
@@ -38,7 +39,11 @@ export function installHooks(dir, { names, force = false }) {
         fs.renameSync(file, `${file}.commitsmith-backup`);
         status = 'replaced';
       } else {
-        return { name, status: 'skipped', reason: 'a hook you wrote already exists (use --force to back it up and replace it)' };
+        return {
+          name,
+          status: 'skipped',
+          reason: 'a hook you wrote already exists (use --force to back it up and replace it)',
+        };
       }
     }
     fs.writeFileSync(file, HOOK_SCRIPTS[name], { mode: 0o755 });
@@ -87,7 +92,8 @@ export function runHookMode() {
     results.forEach((r) => console.log(`${r.status.padEnd(9)} ${r.name}${r.reason ? ` — ${r.reason}` : ''}`));
     console.log(`\nHooks directory: ${dir}`);
     console.log('pre-commit scans for secrets, commit-msg checks the message format; both run offline.');
-    if (!hookPrePush) console.log('Add --pre-push to also gate pushes on unflagged breaking changes (calls your model).');
+    if (!hookPrePush)
+      console.log('Add --pre-push to also gate pushes on unflagged breaking changes (calls your model).');
     console.log('They need `commitsmith` on your PATH (otherwise they do nothing). Bypass once with --no-verify.');
     if (results.some((r) => r.status === 'skipped')) process.exitCode = 1;
   } else if (hookAction === 'uninstall') {

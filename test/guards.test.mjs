@@ -3,7 +3,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { scanLine, scanDiff, redactText, isSensitivePath, looksLikeRealSecret, guardPrompt } from '../src/secret-guard.mjs';
+import {
+  scanLine,
+  scanDiff,
+  redactText,
+  isSensitivePath,
+  looksLikeRealSecret,
+  guardPrompt,
+} from '../src/secret-guard.mjs';
 import {
   parseCommitHeader,
   isBreakingCommit,
@@ -94,7 +101,8 @@ test('redactText replaces secrets, omits sensitive files, and keeps the rest', (
 });
 
 test('redactText handles multi-line private key blocks and credential values', () => {
-  const key = '-----BEGIN RSA PRIVATE KEY-----\nMIIBOgIBAAJBAKj34GkxFhD90vcNLYLInFEX6Ppy1tPf9Cnzj4p4WGeKLs1Pt8Qu\n-----END RSA PRIVATE KEY-----';
+  const key =
+    '-----BEGIN RSA PRIVATE KEY-----\nMIIBOgIBAAJBAKj34GkxFhD90vcNLYLInFEX6Ppy1tPf9Cnzj4p4WGeKLs1Pt8Qu\n-----END RSA PRIVATE KEY-----';
   const out = redactText(`before\n${key}\nafter password: "hunter22secret"`);
   assert.ok(!out.text.includes('MIIBOg'));
   assert.ok(!out.text.includes('hunter22secret'));
@@ -122,8 +130,20 @@ test('guardPrompt: redact mode strips and returns findings, block mode throws, o
 // ---------------------------------------------------------------------------
 
 test('parseCommitHeader handles emoji, scope, bang and plain headers', () => {
-  assert.deepEqual(parseCommitHeader('✨ feat(cli): add --pr'), { emoji: '✨', type: 'feat', scope: 'cli', bang: false, description: 'add --pr' });
-  assert.deepEqual(parseCommitHeader('fix!: drop old flag'), { emoji: '', type: 'fix', scope: '', bang: true, description: 'drop old flag' });
+  assert.deepEqual(parseCommitHeader('✨ feat(cli): add --pr'), {
+    emoji: '✨',
+    type: 'feat',
+    scope: 'cli',
+    bang: false,
+    description: 'add --pr',
+  });
+  assert.deepEqual(parseCommitHeader('fix!: drop old flag'), {
+    emoji: '',
+    type: 'fix',
+    scope: '',
+    bang: true,
+    description: 'drop old flag',
+  });
   assert.equal(parseCommitHeader('just some words'), null);
 });
 
@@ -143,7 +163,10 @@ test('computeBump: major > minor > patch > none, with the driving commits', () =
   assert.equal(computeBump([c('📝 docs: d'), c('✅ test: t'), c('👷 ci: c'), c('🔧 chore: x')]).level, 'none');
   const major = computeBump([c('✨ feat: a'), c('💥 feat: b', 'BREAKING CHANGE: gone')]);
   assert.equal(major.level, 'major');
-  assert.deepEqual(major.reasons.map((r) => r.description), ['b']);
+  assert.deepEqual(
+    major.reasons.map((r) => r.description),
+    ['b']
+  );
   assert.equal(computeBump([]).level, 'none');
 });
 
@@ -169,7 +192,9 @@ test('prereleases follow semver: they graduate on bump, and sort below their rel
   assert.ok(compareVersions('1.0.0-beta.1', '1.0.0') < 0);
   assert.ok(compareVersions('1.0.0-beta.2', '1.0.0-beta.10') < 0); // numeric prerelease ids, not string order
   assert.deepEqual(
-    sortVersionTags(['1.0.0', '1.0.0-rc.1', '1.0.0-beta.2', '0.9.0'].map((tag) => ({ tag, date: 'd' }))).map((t) => t.tag),
+    sortVersionTags(['1.0.0', '1.0.0-rc.1', '1.0.0-beta.2', '0.9.0'].map((tag) => ({ tag, date: 'd' }))).map(
+      (t) => t.tag
+    ),
     ['1.0.0', '1.0.0-rc.1', '1.0.0-beta.2', '0.9.0']
   );
 });
@@ -177,7 +202,10 @@ test('prereleases follow semver: they graduate on bump, and sort below their rel
 test('setPackageVersion changes only the top-level version and keeps formatting', () => {
   const text = '{\n  "name": "x",\n  "version": "1.0.4",\n  "dependencies": { "v": "1.0.4" }\n}\n';
   assert.equal(readPackageVersion(text), '1.0.4');
-  assert.equal(setPackageVersion(text, '1.1.0'), '{\n  "name": "x",\n  "version": "1.1.0",\n  "dependencies": { "v": "1.0.4" }\n}\n');
+  assert.equal(
+    setPackageVersion(text, '1.1.0'),
+    '{\n  "name": "x",\n  "version": "1.1.0",\n  "dependencies": { "v": "1.0.4" }\n}\n'
+  );
   assert.equal(setPackageVersion('{"name":"x"}', '1.1.0'), null);
 });
 
@@ -191,13 +219,19 @@ const COMMITS = [
 
 test('formatChangelogSection: breaking first, grouped by type, noise hidden unless --all', () => {
   const md = formatChangelogSection({ version: '2.0.0', date: '2026-11-26', commits: COMMITS });
-  assert.match(md, /^## \[2\.0\.0\] - 2026-11-26\n\n### ⚠️ BREAKING CHANGES\n\n- \*\*config:\*\* rename key — old configs ignored/);
+  assert.match(
+    md,
+    /^## \[2\.0\.0\] - 2026-11-26\n\n### ⚠️ BREAKING CHANGES\n\n- \*\*config:\*\* rename key — old configs ignored/
+  );
   assert.match(md, /### ✨ Features\n\n- \*\*config:\*\* rename key \(abcdef1\)\n- \*\*cli:\*\* add --pr \(abcdef1\)/);
   assert.match(md, /### 🐛 Bug fixes\n\n- crash on empty diff/);
   assert.match(md, /### Other changes\n\n- wibble without a type/);
   assert.doesNotMatch(md, /Tests/);
   assert.match(formatChangelogSection({ version: '2.0.0', date: 'd', commits: COMMITS, all: true }), /### ✅ Tests/);
-  assert.match(formatChangelogSection({ version: null, date: 'd', commits: [] }), /^## \[Unreleased\]\n\n_No notable changes\._$/);
+  assert.match(
+    formatChangelogSection({ version: null, date: 'd', commits: [] }),
+    /^## \[Unreleased\]\n\n_No notable changes\._$/
+  );
 });
 
 test('compareVersions / sortVersionTags: numeric order, semver tags only, one per version', () => {
@@ -211,12 +245,22 @@ test('compareVersions / sortVersionTags: numeric order, semver tags only, one pe
     { tag: '1.10.0', date: 'd' },
     { tag: '1.0.10', date: 'd' },
   ]);
-  assert.deepEqual(sorted.map((t) => t.tag), ['1.10.0', '1.0.10', '1.0.2']);
+  assert.deepEqual(
+    sorted.map((t) => t.tag),
+    ['1.10.0', '1.0.10', '1.0.2']
+  );
 });
 
 test('buildReleaseRanges: each tag runs from the next older tag; the oldest from --from or the start', () => {
   const tags = [{ tag: '1.2.0' }, { tag: '1.1.0' }, { tag: '1.0.0' }];
-  assert.deepEqual(buildReleaseRanges(tags).map((r) => [r.tag, r.base]), [['1.2.0', '1.1.0'], ['1.1.0', '1.0.0'], ['1.0.0', null]]);
+  assert.deepEqual(
+    buildReleaseRanges(tags).map((r) => [r.tag, r.base]),
+    [
+      ['1.2.0', '1.1.0'],
+      ['1.1.0', '1.0.0'],
+      ['1.0.0', null],
+    ]
+  );
   assert.equal(buildReleaseRanges(tags, 'abc123').at(-1).base, 'abc123');
   assert.deepEqual(buildReleaseRanges([]), []);
 });
@@ -231,7 +275,10 @@ test('renderChangelog / mergeChangelogSections: a new file gets the title, Unrel
   const sections = [sec(null, '- u', true), sec('1.1.0', '- b'), sec('1.0.0', '- a')];
   const created = mergeChangelogSections('', sections);
   assert.equal(created, renderChangelog(sections));
-  assert.match(created, /^# Changelog\n\nAll notable changes[^\n]*\n\n## \[Unreleased\]\n\n- u\n\n## \[1\.1\.0\][^\n]*\n\n- b\n\n## \[1\.0\.0\]/);
+  assert.match(
+    created,
+    /^# Changelog\n\nAll notable changes[^\n]*\n\n## \[Unreleased\]\n\n- u\n\n## \[1\.1\.0\][^\n]*\n\n- b\n\n## \[1\.0\.0\]/
+  );
 });
 
 test('mergeChangelogSections: refreshes Unreleased, keeps written releases, inserts missing ones in order', () => {
@@ -253,7 +300,12 @@ test('mergeChangelogSections: refreshes Unreleased, keeps written releases, inse
     '- hand edited 1.0.0',
     '',
   ].join('\n');
-  const merged = mergeChangelogSections(existing, [sec(null, '- new unreleased', true), sec('1.2.0', '- regenerated'), sec('1.1.0', '- fresh 1.1.0'), sec('1.0.0', '- regenerated')]);
+  const merged = mergeChangelogSections(existing, [
+    sec(null, '- new unreleased', true),
+    sec('1.2.0', '- regenerated'),
+    sec('1.1.0', '- fresh 1.1.0'),
+    sec('1.0.0', '- regenerated'),
+  ]);
 
   assert.match(merged, /Hand-written intro\./);
   assert.match(merged, /- new unreleased/);
@@ -262,7 +314,10 @@ test('mergeChangelogSections: refreshes Unreleased, keeps written releases, inse
   assert.match(merged, /hand edited 1\.0\.0/);
   assert.doesNotMatch(merged, /regenerated/);
   const order = ['[Unreleased]', '[1.2.0]', '[1.1.0]', '[1.0.0]'].map((h) => merged.indexOf(h));
-  assert.deepEqual(order, [...order].sort((a, b) => a - b));
+  assert.deepEqual(
+    order,
+    [...order].sort((a, b) => a - b)
+  );
   assert.ok(order.every((i) => i >= 0));
 });
 
@@ -299,8 +354,14 @@ test('hooks: install, update, protect foreign hooks, force with backup, status, 
     assert.deepEqual(names, ['pre-commit', 'commit-msg']);
     assert.deepEqual(hookNames({ prePush: true }).at(-1), 'pre-push');
 
-    assert.deepEqual(installHooks(dir, { names }).map((r) => r.status), ['installed', 'installed']);
-    assert.deepEqual(installHooks(dir, { names }).map((r) => r.status), ['updated', 'updated']);
+    assert.deepEqual(
+      installHooks(dir, { names }).map((r) => r.status),
+      ['installed', 'installed']
+    );
+    assert.deepEqual(
+      installHooks(dir, { names }).map((r) => r.status),
+      ['updated', 'updated']
+    );
     assert.ok(fs.readFileSync(path.join(dir, 'pre-commit'), 'utf8').includes(HOOK_MARKER));
     assert.match(fs.readFileSync(path.join(dir, 'commit-msg'), 'utf8'), /--lint-message "\$1"/);
 
@@ -312,12 +373,18 @@ test('hooks: install, update, protect foreign hooks, force with backup, status, 
 
     assert.equal(installHooks(dir, { names: ['pre-push'], force: true })[0].status, 'replaced');
     assert.ok(fs.existsSync(path.join(dir, 'pre-push.commitsmith-backup')));
-    assert.deepEqual(hookStatus(dir).map((s) => s.state), ['installed', 'installed', 'installed']);
+    assert.deepEqual(
+      hookStatus(dir).map((s) => s.state),
+      ['installed', 'installed', 'installed']
+    );
 
     const removed = Object.fromEntries(uninstallHooks(dir).map((r) => [r.name, r.status]));
     assert.deepEqual(removed, { 'pre-commit': 'removed', 'commit-msg': 'removed', 'pre-push': 'restored' });
     assert.equal(fs.readFileSync(path.join(dir, 'pre-push'), 'utf8'), '#!/bin/sh\necho mine\n');
-    assert.deepEqual(hookStatus(dir).map((s) => s.state), ['absent', 'absent', 'foreign']);
+    assert.deepEqual(
+      hookStatus(dir).map((s) => s.state),
+      ['absent', 'absent', 'foreign']
+    );
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

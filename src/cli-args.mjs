@@ -102,14 +102,20 @@ export function flagValues(argv, name) {
       }
       i++;
     } else if (a.startsWith(`${name}=`)) v = a.slice(name.length + 1);
-    if (v) out.push(...v.split(',').map((s) => s.trim()).filter(Boolean));
+    if (v)
+      out.push(
+        ...v
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      );
   }
   return out;
 }
 /** `--breaking-exclude <glob>` / `--breaking-include <.ext|glob>` (repeatable): override config for this run. */
 export const breakingExcludeFlags = flagValues(args, '--breaking-exclude');
 export const breakingIncludeFlags = flagValues(args, '--breaking-include');
-export const releaseNotesCopy =args.includes('--copy');
+export const releaseNotesCopy = args.includes('--copy');
 export const releaseNotesOutput = readFlag('--output');
 const storeRaw = readFlag('--store');
 if (storeRaw !== null && !Object.hasOwn(STORE_PRESETS, storeRaw)) {
@@ -147,17 +153,29 @@ export const scopedFlagGroups = [
   ['hook', ['--pre-push'], hookMode],
   ['hook, --amend or --reword', ['--force'], hookMode || amendMode || rewordMode],
   ['--review', ['--fail-on'], reviewMode],
-].map(([mode, flags, active]) => ({ mode, active, used: flags.filter((f) => args.some((a) => a === f || a.startsWith(`${f}=`))) }));
+].map(([mode, flags, active]) => ({
+  mode,
+  active,
+  used: flags.filter((f) => args.some((a) => a === f || a.startsWith(`${f}=`))),
+}));
 /** Pull-request-only flags on the command line (to warn when used without --pr). */
-export const prFlagsUsed = ['--base', '--draft', '--create', '--as-bot'].filter((f) => args.some((a) => a === f || a.startsWith(`${f}=`)));
-/** Release-notes-only flags on the command line (to warn when used without --release-notes). */
-export const releaseNotesFlagsUsed = ['--from', '--branch', '--max-chars', '--copy', '--output', '--store', '--lang'].filter((f) =>
+export const prFlagsUsed = ['--base', '--draft', '--create', '--as-bot'].filter((f) =>
   args.some((a) => a === f || a.startsWith(`${f}=`))
 );
+/** Release-notes-only flags on the command line (to warn when used without --release-notes). */
+export const releaseNotesFlagsUsed = [
+  '--from',
+  '--branch',
+  '--max-chars',
+  '--copy',
+  '--output',
+  '--store',
+  '--lang',
+].filter((f) => args.some((a) => a === f || a.startsWith(`${f}=`)));
 export const noGroupDetection = args.includes('--no-group-detection');
 export let breakingDetectionEnabled = !args.includes('--no-breaking-detection');
 export const helpCommand = args[0] === 'help';
-export const helpRequested =args.includes('--help') || args.includes('-h');
+export const helpRequested = args.includes('--help') || args.includes('-h');
 export const versionRequested = args.includes('--version') || args.includes('-v');
 
 // True when nothing on the command line selects a mode or commit behavior —
@@ -165,7 +183,29 @@ export const versionRequested = args.includes('--version') || args.includes('-v'
 // interactive staging prompt (see modes/interactive-stage.mjs), we also ask
 // the user which mode/commit behavior to run, instead of silently defaulting.
 export const bareInvocation =
-  !shouldCommit && !splitMode && !splitHunksMode && !groupMode && !dryRun && !checkMode && !breakingMode && !prMode && !releaseNotesMode && !scanMode && !bumpMode && !changelogMode && !lintMessageFile && !hookMode && !amendMode && !reviewMode && !doctorMode && !releaseMode && !fixupMode && !rewordMode && !standupMode && !lintCommitsMode && !releaseTagsMode;
+  !shouldCommit &&
+  !splitMode &&
+  !splitHunksMode &&
+  !groupMode &&
+  !dryRun &&
+  !checkMode &&
+  !breakingMode &&
+  !prMode &&
+  !releaseNotesMode &&
+  !scanMode &&
+  !bumpMode &&
+  !changelogMode &&
+  !lintMessageFile &&
+  !hookMode &&
+  !amendMode &&
+  !reviewMode &&
+  !doctorMode &&
+  !releaseMode &&
+  !fixupMode &&
+  !rewordMode &&
+  !standupMode &&
+  !lintCommitsMode &&
+  !releaseTagsMode;
 
 /** Applies the config file's `breakingDetection: false`, once config.mjs's loadConfig() has resolved it. */
 export function applyFileConfigToArgs(fileConfig) {

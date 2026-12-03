@@ -50,7 +50,11 @@ test('every topic is complete, grouped, cross-linked correctly, and rendered in 
     assert.ok(page.includes(t.usage[0]), `${key}: page misses its usage line`);
     for (const [flag] of t.options) assert.ok(page.includes(flag.split(' ')[0]), `${key}: page misses ${flag}`);
   }
-  for (const g of GROUPS) assert.ok(Object.values(TOPICS).some((t) => t.group === g), `empty group ${g}`);
+  for (const g of GROUPS)
+    assert.ok(
+      Object.values(TOPICS).some((t) => t.group === g),
+      `empty group ${g}`
+    );
 });
 
 test('the overview is short: one line per command, details only on the per-command pages', () => {

@@ -99,7 +99,10 @@ test('release-notes git helpers: tags, commits and filtered diff', () => {
     assert.equal(getBaseTag('HEAD'), 'v1');
 
     const commits = getReleaseCommits('v1', 'HEAD');
-    assert.deepEqual(commits.map((c) => c.subject), ['ci: add ci', 'test: add test', 'chore: lock', 'feat: add b']);
+    assert.deepEqual(
+      commits.map((c) => c.subject),
+      ['ci: add ci', 'test: add test', 'chore: lock', 'feat: add b']
+    );
 
     const diff = getReleaseNotesDiff('v1', 'HEAD');
     assert.match(diff, /b\.txt/);
@@ -177,7 +180,10 @@ test('changelog from real tags: unreleased first, then every tag newest to oldes
     process.chdir(dir);
 
     const tags = listVersionTags('HEAD');
-    assert.deepEqual(tags.map((t) => t.tag), ['v1.1.0', '1.0.0']);
+    assert.deepEqual(
+      tags.map((t) => t.tag),
+      ['v1.1.0', '1.0.0']
+    );
     assert.match(tags[0].date, /^\d{4}-\d{2}-\d{2}$/);
 
     const sections = buildChangelogSections({
@@ -185,7 +191,10 @@ test('changelog from real tags: unreleased first, then every tag newest to oldes
       commitsFor: (base, tag) => getCommitsDetailed(base, tag ?? 'HEAD'),
       today: '2026-11-26',
     });
-    assert.deepEqual(sections.map((s) => s.version), [null, '1.1.0', '1.0.0']);
+    assert.deepEqual(
+      sections.map((s) => s.version),
+      [null, '1.1.0', '1.0.0']
+    );
     assert.match(sections[0].markdown, /^## \[Unreleased\]/);
     assert.match(sections[0].markdown, /third/);
     assert.doesNotMatch(sections[0].markdown, /fourth/); // chore hidden by default
@@ -200,11 +209,18 @@ test('changelog from real tags: unreleased first, then every tag newest to oldes
       commitsFor: (base, tag) => getCommitsDetailed(base, tag ?? 'HEAD'),
       today: '2026-11-26',
     });
-    assert.deepEqual(fromSections.map((s) => s.version), [null, '1.1.0']);
+    assert.deepEqual(
+      fromSections.map((s) => s.version),
+      [null, '1.1.0']
+    );
     assert.doesNotMatch(fromSections.map((s) => s.markdown).join('\n'), /first/);
 
     // with no tags at all, everything is unreleased
-    const none = buildChangelogSections({ tags: [], commitsFor: (base, tag) => getCommitsDetailed(base, tag ?? 'HEAD'), today: 'd' });
+    const none = buildChangelogSections({
+      tags: [],
+      commitsFor: (base, tag) => getCommitsDetailed(base, tag ?? 'HEAD'),
+      today: 'd',
+    });
     assert.equal(none.length, 1);
     assert.match(none[0].markdown, /first/);
   } finally {

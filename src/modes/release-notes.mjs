@@ -46,7 +46,9 @@ export async function prepareReleaseNotes({ interactive = false } = {}) {
   } else {
     baseRef = getBaseTag(targetRef);
     if (!baseRef) {
-      die(`No release-notes base ref found: no git tag reachable from "${targetRef}". Pass --from <ref> (e.g. --from v1.0.0).`);
+      die(
+        `No release-notes base ref found: no git tag reachable from "${targetRef}". Pass --from <ref> (e.g. --from v1.0.0).`
+      );
     }
   }
 
@@ -121,11 +123,18 @@ export async function runReleaseNotesMode({ baseRef, targetRef, commitsText, dif
 
   const languages = releaseNotesLangs.length > 0 ? releaseNotesLangs : interactive ? await promptLanguages() : [];
 
-  const sections = [{ label: languages.length > 0 ? 'en' : null, text: fitSection(notes, maxChars, languages.length > 0 ? 'en' : null) }];
+  const sections = [
+    {
+      label: languages.length > 0 ? 'en' : null,
+      text: fitSection(notes, maxChars, languages.length > 0 ? 'en' : null),
+    },
+  ];
   for (const language of languages) {
     let translated;
     try {
-      translated = parseReleaseNotes(await callModel(buildTranslationPrompt(notes, language), `${language} translation`));
+      translated = parseReleaseNotes(
+        await callModel(buildTranslationPrompt(notes, language), `${language} translation`)
+      );
     } catch (err) {
       console.error(`Skipping ${language}: ${err.message}`);
       continue;
@@ -137,7 +146,10 @@ export async function runReleaseNotesMode({ baseRef, targetRef, commitsText, dif
     sections.push({ label: language, text: fitSection(translated, maxChars, language) });
   }
 
-  const text = sections.length === 1 && !sections[0].label ? sections[0].text : sections.map((s) => `[${s.label}]\n${s.text}`).join('\n\n');
+  const text =
+    sections.length === 1 && !sections[0].label
+      ? sections[0].text
+      : sections.map((s) => `[${s.label}]\n${s.text}`).join('\n\n');
 
   let copy = releaseNotesCopy;
   let file = releaseNotesOutput;
@@ -153,5 +165,6 @@ export async function runReleaseNotesMode({ baseRef, targetRef, commitsText, dif
       console.error(`\nCould not write ${file}: ${err.message}`);
     }
   }
-  if (copy) console.error(copyToClipboard(text) ? '\nCopied to clipboard.' : '\nCould not copy: no clipboard tool found.');
+  if (copy)
+    console.error(copyToClipboard(text) ? '\nCopied to clipboard.' : '\nCould not copy: no clipboard tool found.');
 }

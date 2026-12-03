@@ -115,7 +115,9 @@ export async function runInitMode() {
     try {
       await setApiKeySecret(provider, apiKey);
     } catch (err) {
-      clack.log.warn(`Could not save to the OS keychain (${err.message}). Falling back to plain text in the config file.`);
+      clack.log.warn(
+        `Could not save to the OS keychain (${err.message}). Falling back to plain text in the config file.`
+      );
       keySaveMode = 'plaintext';
     }
   }
@@ -176,5 +178,7 @@ export async function runInitMode() {
   }
 
   clack.note(notes.join('\n'), 'Done');
-  clack.outro('Run `commitsmith --help` to see all commands. To open PRs as a GitHub App bot: `commitsmith init github`.');
+  clack.outro(
+    'Run `commitsmith --help` to see all commands. To open PRs as a GitHub App bot: `commitsmith init github`.'
+  );
 }

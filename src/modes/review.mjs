@@ -46,7 +46,11 @@ export async function runReviewMode({ source, diff, maxDiff }) {
       diff: truncateDiff(fileDiff, maxDiff),
     }));
     if (files.length > units.length) {
-      console.log(chalk.yellow(`(${files.length} files changed; reviewing the first ${MAX_BREAKING_FILES} — narrow the range to cover the rest)`));
+      console.log(
+        chalk.yellow(
+          `(${files.length} files changed; reviewing the first ${MAX_BREAKING_FILES} — narrow the range to cover the rest)`
+        )
+      );
     }
   }
 
@@ -83,7 +87,11 @@ export async function runReviewMode({ source, diff, maxDiff }) {
   }
 
   if (unparsed.length > 0) {
-    console.log(chalk.yellow(`\nCould not parse the model's answer for: ${unparsed.join(', ')}. Try again or check COMMITSMITH_MODEL.`));
+    console.log(
+      chalk.yellow(
+        `\nCould not parse the model's answer for: ${unparsed.join(', ')}. Try again or check COMMITSMITH_MODEL.`
+      )
+    );
   }
 
   if (exceedsSeverity(merged.findings, failOn)) process.exitCode = 1;

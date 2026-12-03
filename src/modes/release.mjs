@@ -20,7 +20,18 @@ import { resolveRelease, setPackageVersion } from './bump.mjs';
 import { checkGh, createGithubRelease } from '../github.mjs';
 import { resolveBotToken } from '../github-auth.mjs';
 import { isInteractive } from '../tty.mjs';
-import { releaseNotesBranch, releaseNotesFromRef, releaseNotesOutput, releaseVersion, releasePush, releaseGithub, noChangelog, prDraft, prAsBot, autoYes } from '../cli-args.mjs';
+import {
+  releaseNotesBranch,
+  releaseNotesFromRef,
+  releaseNotesOutput,
+  releaseVersion,
+  releasePush,
+  releaseGithub,
+  noChangelog,
+  prDraft,
+  prAsBot,
+  autoYes,
+} from '../cli-args.mjs';
 import { die } from '../die.mjs';
 
 const CHANGELOG_FILE = 'CHANGELOG.md';
@@ -39,7 +50,8 @@ export function chooseVersion({ current, suggested, override }) {
   if (!override) return suggested;
   const v = semver.valid(override.replace(/^v/, ''));
   if (!v) throw new Error(`--release-version "${override}" is not a valid semantic version.`);
-  if (compareVersions(v, current) <= 0) throw new Error(`--release-version ${v} must be newer than the current version ${current}.`);
+  if (compareVersions(v, current) <= 0)
+    throw new Error(`--release-version ${v} must be newer than the current version ${current}.`);
   return v;
 }
 
@@ -64,7 +76,8 @@ function git(args) {
  */
 export async function runReleaseMode() {
   if (releaseNotesBranch) die('--release works on the checked-out branch; drop --branch.');
-  if (releaseGithub && !releasePush) die('--github needs --push: the GitHub Release is created for a tag that is already on the remote.');
+  if (releaseGithub && !releasePush)
+    die('--github needs --push: the GitHub Release is created for a tag that is already on the remote.');
 
   const branch = getCurrentBranch();
   if (!branch) die('Detached HEAD: check out the branch you want to release from.');
@@ -72,7 +85,11 @@ export async function runReleaseMode() {
   const r = resolveRelease();
   if (r.commits.length === 0) return console.log('Nothing to release: no commits since the last tag.');
   if (r.level === 'none' && !releaseVersion) {
-    return console.log(chalk.yellow('No releasable changes (only docs, tests, CI, style or chore). Use --release-version <v> to release anyway.'));
+    return console.log(
+      chalk.yellow(
+        'No releasable changes (only docs, tests, CI, style or chore). Use --release-version <v> to release anyway.'
+      )
+    );
   }
 
   let next;
@@ -93,12 +110,16 @@ export async function runReleaseMode() {
     releaseGithub ? `create the GitHub Release ${tag}${prDraft ? ' (draft)' : ''}` : null,
   ].filter(Boolean);
 
-  console.log(`Releasing ${r.current} → ${chalk.bold(next)}  (${r.level === 'none' ? 'forced' : r.level}; ${r.commits.length} commit(s) since ${r.baseRef ?? 'the start'})\n`);
+  console.log(
+    `Releasing ${r.current} → ${chalk.bold(next)}  (${r.level === 'none' ? 'forced' : r.level}; ${r.commits.length} commit(s) since ${r.baseRef ?? 'the start'})\n`
+  );
   steps.forEach((s, i) => console.log(`  ${i + 1}. ${s}`));
   console.log();
 
   if (hasTrackedChanges() || getStagedFiles().length > 0) {
-    die('You have uncommitted changes. The release commit must contain only the version and changelog — commit or stash first.');
+    die(
+      'You have uncommitted changes. The release commit must contain only the version and changelog — commit or stash first.'
+    );
   }
 
   // Everything that can fail cheaply is checked before the first change.
@@ -144,7 +165,11 @@ export async function runReleaseMode() {
     } catch (err) {
       if (err.code !== 'ENOENT') die(`Could not read ${file}: ${err.code || err.message}`);
     }
-    fs.writeFileSync(file, existing.trim() ? mergeChangelogSections(existing, sections) : renderChangelog(sections), 'utf8');
+    fs.writeFileSync(
+      file,
+      existing.trim() ? mergeChangelogSections(existing, sections) : renderChangelog(sections),
+      'utf8'
+    );
     files.push(file);
   }
 

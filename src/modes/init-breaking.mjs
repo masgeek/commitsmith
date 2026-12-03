@@ -42,9 +42,14 @@ export async function runInitBreakingMode() {
     [
       `Scanned ${files.length} file(s).`,
       sourceExts.length > 0
-        ? `Code / contract files: ${sourceExts.slice(0, 8).map((e) => `${e.ext} (${e.count})`).join(', ')}${sourceExts.length > 8 ? ', …' : ''}`
+        ? `Code / contract files: ${sourceExts
+            .slice(0, 8)
+            .map((e) => `${e.ext} (${e.count})`)
+            .join(', ')}${sourceExts.length > 8 ? ', …' : ''}`
         : 'No recognizable source files found.',
-      excludes.length > 0 ? `Usually safe to skip: ${excludes.map((e) => e.pattern).join(', ')}` : 'No test/docs/build folders found.',
+      excludes.length > 0
+        ? `Usually safe to skip: ${excludes.map((e) => e.pattern).join(', ')}`
+        : 'No test/docs/build folders found.',
       '',
       'Files that are skipped still shape the commit message; they just cannot make it "breaking".',
     ].join('\n'),
@@ -66,7 +71,9 @@ export async function runInitBreakingMode() {
       const picked = await clack.multiselect({
         message: 'File types to analyze (space to toggle)',
         options: sourceExts.map((e) => ({ value: e.ext, label: e.ext, hint: `${e.count} file(s)` })),
-        initialValues: sourceExts.filter((e) => !['.json', '.yaml', '.yml', '.toml', '.sh', '.ps1'].includes(e.ext)).map((e) => e.ext),
+        initialValues: sourceExts
+          .filter((e) => !['.json', '.yaml', '.yml', '.toml', '.sh', '.ps1'].includes(e.ext))
+          .map((e) => e.ext),
         required: true,
       });
       if (cancelled(picked)) return;
@@ -99,12 +106,22 @@ export async function runInitBreakingMode() {
   });
   if (cancelled(extra)) return;
 
-  const exclude = [...new Set([...(keepDefaults ? DEFAULT_BREAKING_EXCLUDE : ['.github/**']), ...picked, ...(normalizeList(extra) ?? [])])];
+  const exclude = [
+    ...new Set([
+      ...(keepDefaults ? DEFAULT_BREAKING_EXCLUDE : ['.github/**']),
+      ...picked,
+      ...(normalizeList(extra) ?? []),
+    ]),
+  ];
 
   const scope = await clack.select({
     message: 'Where should this be saved?',
     options: [
-      { value: 'project', label: 'This project (./.commitsmithrc.json)', hint: 'shareable; a project config replaces your global one' },
+      {
+        value: 'project',
+        label: 'This project (./.commitsmithrc.json)',
+        hint: 'shareable; a project config replaces your global one',
+      },
       { value: 'global', label: 'Your user profile (global)', hint: GLOBAL_CONFIG_PATH },
     ],
     initialValue: 'project',
@@ -128,7 +145,9 @@ export async function runInitBreakingMode() {
     return;
   }
   if (scope === 'project' && !fs.existsSync(GLOBAL_CONFIG_PATH)) {
-    clack.log.info('No global config exists; the project file also needs a provider — run `commitsmith init` if you have not.');
+    clack.log.info(
+      'No global config exists; the project file also needs a provider — run `commitsmith init` if you have not.'
+    );
   }
   clack.outro('Saved. Try it: commitsmith --breaking');
 }

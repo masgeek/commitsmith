@@ -10,7 +10,19 @@ function ghEnv(token) {
 
 /** Arguments for `gh pr create`; the body is passed on stdin (`--body-file -`) so it never hits argv limits or quoting. */
 export function buildPrCreateArgs({ base, head, title, draft }) {
-  return ['pr', 'create', '--base', base, '--head', head, '--title', title, '--body-file', '-', ...(draft ? ['--draft'] : [])];
+  return [
+    'pr',
+    'create',
+    '--base',
+    base,
+    '--head',
+    head,
+    '--title',
+    title,
+    '--body-file',
+    '-',
+    ...(draft ? ['--draft'] : []),
+  ];
 }
 
 /**
@@ -22,7 +34,10 @@ export function checkGh(token = null) {
   try {
     execFileSync('gh', ['--version'], { stdio: 'ignore' });
   } catch {
-    return { ok: false, reason: 'The GitHub CLI (gh) is not installed. Install it from https://cli.github.com and run `gh auth login`.' };
+    return {
+      ok: false,
+      reason: 'The GitHub CLI (gh) is not installed. Install it from https://cli.github.com and run `gh auth login`.',
+    };
   }
   if (token) return { ok: true, reason: '' };
   try {
@@ -120,7 +135,15 @@ export function listReleaseTags(token = null) {
 }
 
 /** Creates a GitHub Release for an already-pushed tag and returns its URL. Throws with gh's message on failure. */
-export function createGithubRelease({ tag, title, notes, prerelease = false, draft = false, latest = undefined, token = null }) {
+export function createGithubRelease({
+  tag,
+  title,
+  notes,
+  prerelease = false,
+  draft = false,
+  latest = undefined,
+  token = null,
+}) {
   try {
     return execFileSync('gh', buildReleaseCreateArgs({ tag, title, prerelease, draft, latest }), {
       input: notes,
@@ -136,7 +159,11 @@ export function createGithubRelease({ tag, title, notes, prerelease = false, dra
 /** Replaces an existing PR's title and description. Throws with gh's message on failure. */
 export function updatePullRequest({ number, title, body, token = null }) {
   try {
-    execFileSync('gh', buildPrEditArgs({ number, title }), { input: body, stdio: ['pipe', 'pipe', 'pipe'], env: ghEnv(token) });
+    execFileSync('gh', buildPrEditArgs({ number, title }), {
+      input: body,
+      stdio: ['pipe', 'pipe', 'pipe'],
+      env: ghEnv(token),
+    });
   } catch (err) {
     throw new Error((err.stderr ? err.stderr.toString().trim() : '') || err.message);
   }

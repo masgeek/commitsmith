@@ -38,7 +38,10 @@ test('prefs round-trip and tolerate missing/corrupt files', () => {
 test('retypeMessage swaps type and gitmoji, keeps scope and body, toggles breaking', () => {
   const msg = '✨ feat(api): add thing\n\n* one';
   assert.equal(retypeMessage(msg, { type: 'fix' }), '🐛 fix(api): add thing\n\n* one');
-  assert.equal(retypeMessage(msg, { breaking: true }), '💥 feat(api): add thing\n\n* one\n\nBREAKING CHANGE: add thing');
+  assert.equal(
+    retypeMessage(msg, { breaking: true }),
+    '💥 feat(api): add thing\n\n* one\n\nBREAKING CHANGE: add thing'
+  );
   assert.equal(retypeMessage('💥 feat: x', { breaking: false }), '✨ feat: x');
   assert.equal(retypeMessage('no header here', { type: 'fix' }), 'no header here');
   // the BREAKING CHANGE footer follows the flag
@@ -62,20 +65,32 @@ const G = () => [
 
 test('moveFile moves between groups, to a new group, drops emptied groups, marks stale', () => {
   const moved = moveFile(G(), 'b', 1);
-  assert.deepEqual(moved.map((g) => g.files), [['a'], ['c', 'b']]);
+  assert.deepEqual(
+    moved.map((g) => g.files),
+    [['a'], ['c', 'b']]
+  );
   assert.ok(moved[0].stale && moved[1].stale);
 
   const toNew = moveFile(G(), 'c', 'new');
-  assert.deepEqual(toNew.map((g) => g.files), [['a', 'b'], ['c']]); // c was alone: old group emptied, new created
+  assert.deepEqual(
+    toNew.map((g) => g.files),
+    [['a', 'b'], ['c']]
+  ); // c was alone: old group emptied, new created
 
   const emptied = moveFile(G(), 'c', 0);
-  assert.deepEqual(emptied.map((g) => g.files), [['a', 'b', 'c']]);
+  assert.deepEqual(
+    emptied.map((g) => g.files),
+    [['a', 'b', 'c']]
+  );
 });
 
 test('mergeGroups merges j into i and does not mutate the input', () => {
   const input = G();
   const merged = mergeGroups(input, 0, 1);
-  assert.deepEqual(merged.map((g) => g.files), [['a', 'b', 'c']]);
+  assert.deepEqual(
+    merged.map((g) => g.files),
+    [['a', 'b', 'c']]
+  );
   assert.equal(merged[0].stale, true);
   assert.deepEqual(input[0].files, ['a', 'b']);
 });
@@ -102,7 +117,12 @@ import { findCommitIssues } from '../src/modes/check.mjs';
 import { parseBreakingResult, mergeBreakingResults, breakingFooter } from '../src/parsing.mjs';
 import { splitFileDiffs } from '../src/git.mjs';
 import { buildBreakingPrompt, buildPullRequestPrompt } from '../src/prompts.mjs';
-import { parsePullRequest, extractBreakingNotes, formatPullRequestBody, formatCommitsForPrompt } from '../src/parsing.mjs';
+import {
+  parsePullRequest,
+  extractBreakingNotes,
+  formatPullRequestBody,
+  formatCommitsForPrompt,
+} from '../src/parsing.mjs';
 import { buildPrCreateArgs, buildPrEditArgs, parseOpenPr } from '../src/github.mjs';
 import crypto from 'node:crypto';
 import { buildAppJwt, parseGitHubRemote, resolveBotToken, loadPrivateKey } from '../src/github-auth.mjs';
@@ -111,8 +131,16 @@ import { normalizeUserPath, mergeConfigFile } from '../src/modes/init-github.mjs
 test('loadPrivateKey accepts an RSA .pem and rejects missing, garbage and non-RSA files', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'oco-key-'));
   try {
-    const rsa = crypto.generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
-    const ec = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256', privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
+    const rsa = crypto.generateKeyPairSync('rsa', {
+      modulusLength: 2048,
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+      publicKeyEncoding: { type: 'spki', format: 'pem' },
+    });
+    const ec = crypto.generateKeyPairSync('ec', {
+      namedCurve: 'P-256',
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+      publicKeyEncoding: { type: 'spki', format: 'pem' },
+    });
     fs.writeFileSync(path.join(dir, 'ok.pem'), rsa.privateKey);
     fs.writeFileSync(path.join(dir, 'ec.pem'), ec.privateKey);
     fs.writeFileSync(path.join(dir, 'bad.pem'), 'garbage');
@@ -175,13 +203,20 @@ test('buildAppJwt produces a verifiable RS256 JWT with the App as issuer', () =>
   const jwt = buildAppJwt({ appId: 12345, privateKeyPem: privateKey, now: 1_000_000 });
   const [h, p, s] = jwt.split('.');
   assert.deepEqual(JSON.parse(Buffer.from(h, 'base64url')), { alg: 'RS256', typ: 'JWT' });
-  assert.deepEqual(JSON.parse(Buffer.from(p, 'base64url')), { iat: 1_000_000 - 60, exp: 1_000_000 + 540, iss: '12345' });
+  assert.deepEqual(JSON.parse(Buffer.from(p, 'base64url')), {
+    iat: 1_000_000 - 60,
+    exp: 1_000_000 + 540,
+    iss: '12345',
+  });
   const ok = crypto.createVerify('RSA-SHA256').update(`${h}.${p}`).verify(publicKey, Buffer.from(s, 'base64url'));
   assert.equal(ok, true);
 });
 
 test('parseGitHubRemote reads ssh and https remotes', () => {
-  assert.deepEqual(parseGitHubRemote('git@github.com:masgeek/commitsmith.git'), { owner: 'masgeek', repo: 'commitsmith' });
+  assert.deepEqual(parseGitHubRemote('git@github.com:masgeek/commitsmith.git'), {
+    owner: 'masgeek',
+    repo: 'commitsmith',
+  });
   assert.deepEqual(parseGitHubRemote('https://github.com/o/r'), { owner: 'o', repo: 'r' });
   assert.deepEqual(parseGitHubRemote('ssh://git@github.com/o/r.git/'), { owner: 'o', repo: 'r' });
   assert.equal(parseGitHubRemote('git@gitlab.com:o/r.git'), null);
@@ -210,7 +245,11 @@ import { collectBreakingNotes, withBreakingPrefix } from '../src/modes/pull-requ
 
 test('parsePullRequest cleans the title and lists, and rejects a missing title', () => {
   const raw = '{"title":"\\"feat(cli): add --pr.\\"","summary":["- adds pr mode"," "],"testPlan":["run it"]}';
-  assert.deepEqual(parsePullRequest(raw), { title: 'feat(cli): add --pr', summary: ['adds pr mode'], testPlan: ['run it'] });
+  assert.deepEqual(parsePullRequest(raw), {
+    title: 'feat(cli): add --pr',
+    summary: ['adds pr mode'],
+    testPlan: ['run it'],
+  });
   assert.equal(parsePullRequest('{"title":"  "}'), null);
   assert.equal(parsePullRequest('nothing'), null);
 });
@@ -259,7 +298,10 @@ test('parseBreakingResult: breaking verdict with findings, non-breaking, and no 
     breaking: true,
     findings: [{ file: 'src/config.mjs', what: 'maxDiff renamed', impact: 'old configs ignored' }],
   });
-  assert.deepEqual(parseBreakingResult('{"breaking":false,"findings":[{"what":"x"}]}'), { breaking: false, findings: [] });
+  assert.deepEqual(parseBreakingResult('{"breaking":false,"findings":[{"what":"x"}]}'), {
+    breaking: false,
+    findings: [],
+  });
   assert.equal(parseBreakingResult('no json here'), null);
 });
 
@@ -272,7 +314,13 @@ test('parseBreakingResult: a breaking verdict is never silent even without findi
 test('mergeBreakingResults and breakingFooter combine per-file results', () => {
   const a = { breaking: true, findings: [{ file: 'a', what: 'w1', impact: 'i1' }] };
   const b = { breaking: false, findings: [] };
-  const c = { breaking: true, findings: [{ file: 'a', what: 'w1', impact: 'i1' }, { file: 'b', what: 'w2', impact: '' }] };
+  const c = {
+    breaking: true,
+    findings: [
+      { file: 'a', what: 'w1', impact: 'i1' },
+      { file: 'b', what: 'w2', impact: '' },
+    ],
+  };
   const merged = mergeBreakingResults([a, b, c]);
   assert.equal(merged.breaking, true);
   assert.equal(merged.findings.length, 2); // duplicate dropped
@@ -287,7 +335,11 @@ test('splitFileDiffs splits per file; buildBreakingPrompt embeds the diff', () =
 });
 
 test('findCommitIssues: flags an unmarked breaking change', () => {
-  const issues = findCommitIssues('✨ feat: rename config key', { breaking: true, breakingReason: 'config key renamed', type: 'feat' });
+  const issues = findCommitIssues('✨ feat: rename config key', {
+    breaking: true,
+    breakingReason: 'config key renamed',
+    type: 'feat',
+  });
   assert.equal(issues.length, 1);
   assert.match(issues[0], /BREAKING CHANGE.*config key renamed/);
 });

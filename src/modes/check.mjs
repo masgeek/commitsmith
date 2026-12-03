@@ -40,13 +40,17 @@ export function findCommitIssues(message, parsed) {
     );
   }
   if (!expectedBreaking && flagged) {
-    issues.push('The commit message flags a breaking change, but the model does not think this diff is breaking. Double check.');
+    issues.push(
+      'The commit message flags a breaking change, but the model does not think this diff is breaking. Double check.'
+    );
   }
 
   const expectedType = ALLOWED_TYPES.has(parsed.type) ? parsed.type : null;
   const header = parseCommitHeader(message.split('\n')[0]);
   if (expectedType && header && header.type !== expectedType) {
-    issues.push(`Model classifies this change as "${expectedType}", but the commit message uses type "${header.type}".`);
+    issues.push(
+      `Model classifies this change as "${expectedType}", but the commit message uses type "${header.type}".`
+    );
   }
   return issues;
 }
@@ -120,7 +124,10 @@ export async function runCheckMode(range = null) {
   printMessage(message);
   console.log();
 
-  const issues = [...findCommitIssues(message, await classify(diff, 'classification for HEAD')), ...lintCommitMessage(message, RULES)];
+  const issues = [
+    ...findCommitIssues(message, await classify(diff, 'classification for HEAD')),
+    ...lintCommitMessage(message, RULES),
+  ];
   if (issues.length === 0) {
     console.log(chalk.green('✅ No issues found — message looks consistent with the diff.'));
     return;
@@ -135,7 +142,9 @@ async function runRangeCheck({ baseRef, targetRef, shas }) {
   console.log(`Checking ${selected.length} commit(s) in ${baseRef}..${targetRef} against their diffs...`);
   if (selected.length < shas.length) {
     console.log(
-      chalk.yellow(`(range has ${shas.length} commits; checking only the newest ${MAX_RANGE_COMMITS} — narrow --from to cover the rest)`)
+      chalk.yellow(
+        `(range has ${shas.length} commits; checking only the newest ${MAX_RANGE_COMMITS} — narrow --from to cover the rest)`
+      )
     );
   }
   console.log();
@@ -144,7 +153,10 @@ async function runRangeCheck({ baseRef, targetRef, shas }) {
   for (const sha of selected) {
     const message = getCommitMessage(sha);
     const subject = message.split('\n')[0];
-    const parsed = await classify(truncateDiff(getCommitDiff(sha), MAX_DIFF), `${sha.slice(0, 7)} ${subject}`.slice(0, 70));
+    const parsed = await classify(
+      truncateDiff(getCommitDiff(sha), MAX_DIFF),
+      `${sha.slice(0, 7)} ${subject}`.slice(0, 70)
+    );
     const issues = [...findCommitIssues(message, parsed), ...lintCommitMessage(message, RULES)];
     if (issues.length === 0) {
       console.log(chalk.green(`✅ ${sha.slice(0, 7)} ${subject}`));

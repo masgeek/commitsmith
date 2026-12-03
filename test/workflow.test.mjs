@@ -15,7 +15,14 @@ import { ruleLines, DEFAULT_RULES } from '../src/rules.mjs';
 // --- style learning -------------------------------------------------------
 
 test('pickStyleExamples keeps conventional subjects, drops junk and duplicates, respects the limit', () => {
-  const subjects = ['✨ feat(cli): add --pr', 'wip', 'Merge branch x', '✨ feat(cli): add --pr', 'fix(git): handle empty repo', 'docs: update readme'];
+  const subjects = [
+    '✨ feat(cli): add --pr',
+    'wip',
+    'Merge branch x',
+    '✨ feat(cli): add --pr',
+    'fix(git): handle empty repo',
+    'docs: update readme',
+  ];
   assert.deepEqual(pickStyleExamples(subjects, 2), ['✨ feat(cli): add --pr', 'fix(git): handle empty repo']);
   assert.deepEqual(pickStyleExamples([], 5), []);
 });
@@ -75,7 +82,12 @@ test('analyzeStaged warns about size, scattered areas, generated output, orphan 
   const big = analyzeStaged([{ file: 'src/a.mjs', added: 900, deleted: 0, binary: false }]);
   assert.match(big.join(' '), /Large change/);
 
-  const scattered = ['a/x.mjs', 'b/x.mjs', 'c/x.mjs', 'd/x.mjs'].map((file) => ({ file, added: 1, deleted: 0, binary: false }));
+  const scattered = ['a/x.mjs', 'b/x.mjs', 'c/x.mjs', 'd/x.mjs'].map((file) => ({
+    file,
+    added: 1,
+    deleted: 0,
+    binary: false,
+  }));
   assert.match(analyzeStaged(scattered).join(' '), /4 unrelated areas/);
 
   const rest = analyzeStaged([
@@ -89,7 +101,9 @@ test('analyzeStaged warns about size, scattered areas, generated output, orphan 
   assert.match(rest, /Binary file/);
 
   // lockfile + its manifest is the normal case
-  const ok = analyzeStaged(['package.json', 'pnpm-lock.yaml', 'src/x.mjs'].map((file) => ({ file, added: 1, deleted: 0, binary: false })));
+  const ok = analyzeStaged(
+    ['package.json', 'pnpm-lock.yaml', 'src/x.mjs'].map((file) => ({ file, added: 1, deleted: 0, binary: false }))
+  );
   assert.deepEqual(ok, []);
 });
 
@@ -123,10 +137,23 @@ test('parseBlameShas and rankCandidates rank commits by owned lines and honor th
   const a = 'a'.repeat(40);
   const b = 'b'.repeat(40);
   const zero = '0'.repeat(40);
-  const porcelain = [`${a} 1 1 2`, 'author x', '\tline', `${a} 2 2`, '\tline', `${b} 3 3 1`, '\tline', `${zero} 4 4 1`, '\tline'].join('\n');
+  const porcelain = [
+    `${a} 1 1 2`,
+    'author x',
+    '\tline',
+    `${a} 2 2`,
+    '\tline',
+    `${b} 3 3 1`,
+    '\tline',
+    `${zero} 4 4 1`,
+    '\tline',
+  ].join('\n');
   const shas = parseBlameShas(porcelain);
   assert.deepEqual(shas, [a, a, b]);
-  assert.deepEqual(rankCandidates(shas), [{ sha: a, lines: 2 }, { sha: b, lines: 1 }]);
+  assert.deepEqual(rankCandidates(shas), [
+    { sha: a, lines: 2 },
+    { sha: b, lines: 1 },
+  ]);
   assert.deepEqual(rankCandidates(shas, new Set([b])), [{ sha: b, lines: 1 }]);
 });
 
@@ -144,7 +171,10 @@ test('selectRewordTargets picks failing messages (all with --all); isLinearChain
     { sha: '1', parents: ['0'], message: 'feat(cli): fine' },
     { sha: '2', parents: ['1'], message: 'fixed stuff' },
   ];
-  assert.deepEqual(selectRewordTargets(commits, {}).map((c) => c.sha), ['2']);
+  assert.deepEqual(
+    selectRewordTargets(commits, {}).map((c) => c.sha),
+    ['2']
+  );
   assert.equal(selectRewordTargets(commits, {}, true).length, 2);
   assert.equal(isLinearChain(commits), true);
   assert.equal(isLinearChain([commits[0], { sha: '3', parents: ['x'], message: '' }]), false);
@@ -156,7 +186,10 @@ test('selectRewordTargets picks failing messages (all with --all); isLinearChain
 test('chooseVersion takes the suggestion, or a valid newer override', () => {
   assert.equal(chooseVersion({ current: '1.2.3', suggested: '1.3.0', override: null }), '1.3.0');
   assert.equal(chooseVersion({ current: '1.2.3', suggested: '1.3.0', override: 'v2.0.0' }), '2.0.0');
-  assert.throws(() => chooseVersion({ current: '1.2.3', suggested: '1.3.0', override: 'nope' }), /valid semantic version/);
+  assert.throws(
+    () => chooseVersion({ current: '1.2.3', suggested: '1.3.0', override: 'nope' }),
+    /valid semantic version/
+  );
   assert.throws(() => chooseVersion({ current: '1.2.3', suggested: '1.3.0', override: '1.2.3' }), /newer/);
 });
 
@@ -171,7 +204,13 @@ test('releaseBody drops the heading; the release commit message is conventional;
 
 test('bumpSummary reports the tag and breaking flag, and nulls them when nothing is releasable', () => {
   const base = { current: '1.2.3', baseRef: '1.2.3', prefix: '', reasons: [] };
-  const major = bumpSummary({ ...base, commits: [{}], level: 'major', next: '2.0.0', reasons: [{ type: 'feat', scope: 'cli', description: 'x', breaking: true, sha: 'abc' }] });
+  const major = bumpSummary({
+    ...base,
+    commits: [{}],
+    level: 'major',
+    next: '2.0.0',
+    reasons: [{ type: 'feat', scope: 'cli', description: 'x', breaking: true, sha: 'abc' }],
+  });
   assert.equal(major.tag, '2.0.0');
   assert.equal(major.breaking, true);
   assert.equal(major.reasons[0].sha, 'abc');
@@ -190,14 +229,23 @@ test('planReleases: newest tag only by default, a latest-pinned backfill with al
   ].sort(() => 0); // already newest-first
   const t = (v) => tags.find((x) => x.tag === v);
 
-  assert.deepEqual(planReleases(tags, []).map((p) => [p.tag, p.latest]), [['2.0.0-beta.1', false]]);
+  assert.deepEqual(
+    planReleases(tags, []).map((p) => [p.tag, p.latest]),
+    [['2.0.0-beta.1', false]]
+  );
   assert.deepEqual(planReleases(tags, ['2.0.0-beta.1']), []); // newest has one; older ones need --all
   assert.deepEqual(
     planReleases(tags, ['1.1.0'], true).map((p) => p.tag),
     ['1.0.0', '2.0.0-beta.1'] // oldest first, skipping the released one
   );
   const stable = [t('1.1.0'), t('1.0.0')];
-  assert.deepEqual(planReleases(stable, [], true).map((p) => [p.tag, p.latest]), [['1.0.0', false], ['1.1.0', true]]);
+  assert.deepEqual(
+    planReleases(stable, [], true).map((p) => [p.tag, p.latest]),
+    [
+      ['1.0.0', false],
+      ['1.1.0', true],
+    ]
+  );
 });
 
 test('buildReleaseCreateArgs pins --latest; parseReleaseTags reads gh output', () => {

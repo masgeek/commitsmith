@@ -4,11 +4,31 @@ import { splitFileDiffs, extractPathFromFileDiff } from './git.mjs';
 export const DEFAULT_BREAKING_EXCLUDE = Object.freeze([
   '.github/**',
   // docs
-  '.md', '.mdx', '.txt', '.rst', '.adoc',
+  '.md',
+  '.mdx',
+  '.txt',
+  '.rst',
+  '.adoc',
   // images, fonts, media, documents
-  '.png', '.jpg', '.jpeg', '.gif', '.webp', '.ico', '.svg', '.pdf', '.woff', '.woff2', '.ttf', '.mp4',
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.gif',
+  '.webp',
+  '.ico',
+  '.svg',
+  '.pdf',
+  '.woff',
+  '.woff2',
+  '.ttf',
+  '.mp4',
   // lockfiles, source maps, snapshots, logs
-  '.lock', 'pnpm-lock.yaml', 'package-lock.json', '.map', '.snap', '.log',
+  '.lock',
+  'pnpm-lock.yaml',
+  'package-lock.json',
+  '.map',
+  '.snap',
+  '.log',
 ]);
 
 /** Accepts an array or a comma-separated string; returns trimmed, non-empty strings (null when the input is not a list). */

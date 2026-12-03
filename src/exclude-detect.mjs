@@ -2,10 +2,52 @@ import { DEFAULT_BREAKING_EXCLUDE, isAnalyzed } from './exclude.mjs';
 
 /** Extensions that carry code or an API contract — what breaking-change detection is worth running on. */
 const SOURCE_EXTENSIONS = new Set([
-  '.js', '.mjs', '.cjs', '.jsx', '.ts', '.mts', '.cts', '.tsx', '.vue', '.svelte', '.astro',
-  '.py', '.rb', '.go', '.rs', '.java', '.kt', '.kts', '.scala', '.cs', '.fs', '.php', '.swift', '.dart',
-  '.c', '.cc', '.cpp', '.h', '.hpp', '.m', '.mm', '.lua', '.ex', '.exs', '.clj', '.sh', '.ps1',
-  '.proto', '.graphql', '.gql', '.sql', '.prisma', '.json', '.yaml', '.yml', '.toml',
+  '.js',
+  '.mjs',
+  '.cjs',
+  '.jsx',
+  '.ts',
+  '.mts',
+  '.cts',
+  '.tsx',
+  '.vue',
+  '.svelte',
+  '.astro',
+  '.py',
+  '.rb',
+  '.go',
+  '.rs',
+  '.java',
+  '.kt',
+  '.kts',
+  '.scala',
+  '.cs',
+  '.fs',
+  '.php',
+  '.swift',
+  '.dart',
+  '.c',
+  '.cc',
+  '.cpp',
+  '.h',
+  '.hpp',
+  '.m',
+  '.mm',
+  '.lua',
+  '.ex',
+  '.exs',
+  '.clj',
+  '.sh',
+  '.ps1',
+  '.proto',
+  '.graphql',
+  '.gql',
+  '.sql',
+  '.prisma',
+  '.json',
+  '.yaml',
+  '.yml',
+  '.toml',
 ]);
 
 /** Folders that usually hold things consumers don't depend on. Checked in this order for display. */
@@ -52,7 +94,9 @@ export function detectBreakingFilters(files) {
     const ext = extOf(f);
     if (SOURCE_EXTENSIONS.has(ext)) counts.set(ext, (counts.get(ext) ?? 0) + 1);
   }
-  const sourceExts = [...counts].map(([ext, count]) => ({ ext, count })).sort((a, b) => b.count - a.count || a.ext.localeCompare(b.ext));
+  const sourceExts = [...counts]
+    .map(([ext, count]) => ({ ext, count }))
+    .sort((a, b) => b.count - a.count || a.ext.localeCompare(b.ext));
 
   const excludes = [];
   const seen = new Set();

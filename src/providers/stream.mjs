@@ -56,7 +56,9 @@ export async function streamLines(url, options, { onLine, onProgress }) {
 export async function wrapTimeoutError(err, model) {
   if (err && err.name === 'AbortError') {
     const { TIMEOUT_MS } = await loadConfig();
-    return new Error(`Request to "${model}" timed out after ${TIMEOUT_MS}ms of inactivity. Try a smaller diff or a faster model.`);
+    return new Error(
+      `Request to "${model}" timed out after ${TIMEOUT_MS}ms of inactivity. Try a smaller diff or a faster model.`
+    );
   }
   return err;
 }

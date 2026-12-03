@@ -26,7 +26,9 @@ const SETUP_STEPS = [
 
 /** Trims, strips the quotes a drag-and-drop adds, expands a leading ~, and resolves to an absolute path. */
 export function normalizeUserPath(input) {
-  let p = String(input ?? '').trim().replace(/^(["'])(.*)\1$/, '$2');
+  let p = String(input ?? '')
+    .trim()
+    .replace(/^(["'])(.*)\1$/, '$2');
   if (p === '~' || p.startsWith('~/') || p.startsWith('~\\')) p = path.join(os.homedir(), p.slice(1));
   return path.resolve(p);
 }
@@ -65,7 +67,10 @@ export async function runInitGithubMode() {
   clack.intro('commitsmith init github — open pull requests as a GitHub App bot');
   clack.note(SETUP_STEPS, 'Setup steps');
 
-  const ready = await clack.confirm({ message: 'Have the App ID and the private key (.pem) file ready?', initialValue: true });
+  const ready = await clack.confirm({
+    message: 'Have the App ID and the private key (.pem) file ready?',
+    initialValue: true,
+  });
   if (cancelled(ready)) return;
   if (!ready) {
     clack.outro('Follow the steps above, then run `commitsmith init github` again.');
@@ -143,7 +148,10 @@ export async function runInitGithubMode() {
   if (keyStorage === 'copy' && keyPath !== MANAGED_KEY_PATH) {
     let doCopy = true;
     if (fs.existsSync(MANAGED_KEY_PATH)) {
-      const overwrite = await clack.confirm({ message: `${MANAGED_KEY_PATH} already exists. Overwrite it?`, initialValue: false });
+      const overwrite = await clack.confirm({
+        message: `${MANAGED_KEY_PATH} already exists. Overwrite it?`,
+        initialValue: false,
+      });
       if (cancelled(overwrite)) return;
       doCopy = overwrite;
     }
@@ -169,13 +177,21 @@ export async function runInitGithubMode() {
     message: 'Where should the App ID and defaults be saved?',
     options: [
       { value: 'global', label: 'Your user profile (global)', hint: `${GLOBAL_CONFIG_PATH}` },
-      { value: 'project', label: 'This project only', hint: './.commitsmithrc.json — no key path or secrets, safe to commit' },
+      {
+        value: 'project',
+        label: 'This project only',
+        hint: './.commitsmithrc.json — no key path or secrets, safe to commit',
+      },
     ],
     initialValue: 'global',
   });
   if (cancelled(scope)) return;
 
-  const shared = { githubAppId: appId.trim(), prAsBot: asDefault, ...(installationId ? { githubAppInstallationId: installationId } : {}) };
+  const shared = {
+    githubAppId: appId.trim(),
+    prAsBot: asDefault,
+    ...(installationId ? { githubAppInstallationId: installationId } : {}),
+  };
   const projectPath = path.join(process.cwd(), '.commitsmithrc.json');
 
   try {
@@ -190,9 +206,13 @@ export async function runInitGithubMode() {
   const notes = [
     `Key file:  ${keyPath}`,
     `Global:    ${GLOBAL_CONFIG_PATH}`,
-    ...(scope === 'project' ? [`Project:   ${path.relative(process.cwd(), projectPath)} (App ID and defaults only)`] : []),
+    ...(scope === 'project'
+      ? [`Project:   ${path.relative(process.cwd(), projectPath)} (App ID and defaults only)`]
+      : []),
     '',
-    asDefault ? 'Open a PR as the bot:  commitsmith --pr --create' : 'Open a PR as the bot:  commitsmith --pr --create --as-bot',
+    asDefault
+      ? 'Open a PR as the bot:  commitsmith --pr --create'
+      : 'Open a PR as the bot:  commitsmith --pr --create --as-bot',
     '',
     keyStorage === 'copy' && keyPath === MANAGED_KEY_PATH
       ? 'A copy of the key is kept in the config folder; you can delete or move the original download.'

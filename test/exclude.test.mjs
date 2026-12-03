@@ -1,6 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isAnalyzed, filterDiffByFiles, patternToRegExp, normalizeList, DEFAULT_BREAKING_EXCLUDE } from '../src/exclude.mjs';
+import {
+  isAnalyzed,
+  filterDiffByFiles,
+  patternToRegExp,
+  normalizeList,
+  DEFAULT_BREAKING_EXCLUDE,
+} from '../src/exclude.mjs';
 
 const d = (p) => `diff --git a/${p} b/${p}\n--- a/${p}\n+++ b/${p}\n@@ -1 +1 @@\n-a\n+b\n`;
 
@@ -51,7 +57,17 @@ test('normalizeList accepts arrays and comma strings', () => {
 
 test('detectBreakingFilters finds source extensions and skippable folders', async () => {
   const { detectBreakingFilters } = await import('../src/exclude-detect.mjs');
-  const files = ['src/a.mjs', 'src/b.mjs', 'lib/c.ts', 'README.md', 'test/a.test.mjs', 'docs/x.html', 'dist/o.js', 'pkg/x.spec.ts', 'logo.png'];
+  const files = [
+    'src/a.mjs',
+    'src/b.mjs',
+    'lib/c.ts',
+    'README.md',
+    'test/a.test.mjs',
+    'docs/x.html',
+    'dist/o.js',
+    'pkg/x.spec.ts',
+    'logo.png',
+  ];
   const r = detectBreakingFilters(files);
   assert.equal(r.sourceExts[0].ext, '.mjs');
   assert.ok(!r.sourceExts.some((e) => e.ext === '.md' || e.ext === '.png'));

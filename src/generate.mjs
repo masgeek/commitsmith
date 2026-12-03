@@ -111,7 +111,9 @@ export async function addBreakingFooterIfNeeded(message, diff, label) {
 
   let review;
   try {
-    review = parseBreakingResult(await callModel(buildBreakingPrompt(reviewDiff), `breaking-change review: ${label}`.slice(0, 70)));
+    review = parseBreakingResult(
+      await callModel(buildBreakingPrompt(reviewDiff), `breaking-change review: ${label}`.slice(0, 70))
+    );
   } catch (err) {
     console.warn(`Skipping the breaking-change review (${err.message}).`);
     return { message, breaking: false };
@@ -121,12 +123,17 @@ export async function addBreakingFooterIfNeeded(message, diff, label) {
   const reason = breakingReason(review.findings);
   const retyped = retypeMessage(message, { breaking: true, breakingReason: reason });
   // retypeMessage leaves headers it can't parse (e.g. a raw-text fallback) alone.
-  return { message: retyped === message ? appendFooter(message, `BREAKING CHANGE: ${reason}`) : retyped, breaking: true };
+  return {
+    message: retyped === message ? appendFooter(message, `BREAKING CHANGE: ${reason}`) : retyped,
+    breaking: true,
+  };
 }
 
 export async function generateMessageForDiffText(diffText, label, feedback = '') {
   const { MAX_DIFF } = await loadConfig();
-  const rules = await getEffectiveRules({ files: splitFileDiffs(diffText).map(extractPathFromFileDiff).filter(Boolean) });
+  const rules = await getEffectiveRules({
+    files: splitFileDiffs(diffText).map(extractPathFromFileDiff).filter(Boolean),
+  });
   const diff = truncateDiff(diffText, MAX_DIFF);
   console.log();
 

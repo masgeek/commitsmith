@@ -94,7 +94,9 @@ export async function loadConfig() {
   // Like the GitHub App keys below, they fall back to the global config file when a project config exists.
   const globalFile = readJsonObject(GLOBAL_CONFIG_PATH);
   const { rules: RULES, warnings: RULE_WARNINGS } = normalizeRules(fileConfig.commitRules ?? globalFile.commitRules);
-  const footerRaw = String(process.env.COMMITSMITH_TICKET_FOOTER || fileConfig.ticketFooter || globalFile.ticketFooter || 'Refs');
+  const footerRaw = String(
+    process.env.COMMITSMITH_TICKET_FOOTER || fileConfig.ticketFooter || globalFile.ticketFooter || 'Refs'
+  );
   const TICKETS = {
     enabled: (fileConfig.ticketLinks ?? globalFile.ticketLinks) !== false,
     pattern: String(fileConfig.ticketPattern ?? globalFile.ticketPattern ?? ''),
@@ -121,10 +123,12 @@ export async function loadConfig() {
   // Which files breaking-change detection looks at. include (extensions/globs; empty = all files) then exclude
   // (default .github/**). Precedence: --breaking-* flags > env var > config file > default.
   const listFrom = (flags, env, key, fallback) =>
-    flags.length > 0 ? flags : normalizeList(process.env[env]) ?? normalizeList(pick(key)) ?? fallback;
+    flags.length > 0 ? flags : (normalizeList(process.env[env]) ?? normalizeList(pick(key)) ?? fallback);
   const BREAKING_FILES = {
     include: listFrom(breakingIncludeFlags, 'COMMITSMITH_BREAKING_INCLUDE', 'breakingInclude', []),
-    exclude: listFrom(breakingExcludeFlags, 'COMMITSMITH_BREAKING_EXCLUDE', 'breakingExclude', [...DEFAULT_BREAKING_EXCLUDE]),
+    exclude: listFrom(breakingExcludeFlags, 'COMMITSMITH_BREAKING_EXCLUDE', 'breakingExclude', [
+      ...DEFAULT_BREAKING_EXCLUDE,
+    ]),
   };
 
   const GITHUB_BOT = {

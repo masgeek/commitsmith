@@ -18,14 +18,14 @@ templates or config-loading machinery in the way.
 - **Breaking change detection** — flips the leading gitmoji to 💥 and
   annotates the relevant bullet inline
 - Four granularities:
-    - one message for all staged changes
-    - `--split` — auto-detects edits spread across multiple files that belong
-      to the same logical change and merges them into one commit; everything
-      else still gets one commit per file (pass `--no-group-detection` for the
-      old strict one-commit-per-file behavior)
-    - one commit **per logical diff hunk** (`--split-hunks`)
-    - `--group` — the same relatedness detection as `--split`, without the
-      single-file fallback
+  - one message for all staged changes
+  - `--split` — auto-detects edits spread across multiple files that belong
+    to the same logical change and merges them into one commit; everything
+    else still gets one commit per file (pass `--no-group-detection` for the
+    old strict one-commit-per-file behavior)
+  - one commit **per logical diff hunk** (`--split-hunks`)
+  - `--group` — the same relatedness detection as `--split`, without the
+    single-file fallback
 - **Multiple providers** — local Ollama (default), Ollama Cloud, OpenAI, Anthropic,
   or any OpenAI-compatible endpoint (Groq, Together, OpenRouter, a self-hosted
   vLLM/LM Studio server, etc.) — see [Providers](#providers)
@@ -53,12 +53,12 @@ templates or config-loading machinery in the way.
 - Node.js **18+** (uses native `fetch`)
 - Git
 - One of:
-    - [Ollama](https://ollama.com) running locally with a pulled model (default provider):
-      ```bash
-      ollama pull qwen2.5-coder:7b
-      ```
-    - An [Ollama Cloud](https://ollama.com), [OpenAI](https://platform.openai.com), or
-      [Anthropic](https://console.anthropic.com) API key — see [Providers](#providers)
+  - [Ollama](https://ollama.com) running locally with a pulled model (default provider):
+    ```bash
+    ollama pull qwen2.5-coder:7b
+    ```
+  - An [Ollama Cloud](https://ollama.com), [OpenAI](https://platform.openai.com), or
+    [Anthropic](https://console.anthropic.com) API key — see [Providers](#providers)
 
 ---
 
@@ -67,12 +67,12 @@ templates or config-loading machinery in the way.
 Set via `COMMITSMITH_PROVIDER` (env var or `provider` in a config file — see
 [Configuration](#configuration)). Default: `ollama`.
 
-| Provider | `COMMITSMITH_PROVIDER` | API key required | Default host |
-|---|---|---|---|
-| Local Ollama | `ollama` | no | `http://localhost:11434` |
-| Ollama Cloud | `ollama-cloud` | yes (`COMMITSMITH_API_KEY`) | `https://ollama.com` |
-| OpenAI (or any OpenAI-compatible endpoint) | `openai` | yes | `https://api.openai.com/v1` |
-| Anthropic | `anthropic` | yes | `https://api.anthropic.com` |
+| Provider                                   | `COMMITSMITH_PROVIDER` | API key required            | Default host                |
+| ------------------------------------------ | ---------------------- | --------------------------- | --------------------------- |
+| Local Ollama                               | `ollama`               | no                          | `http://localhost:11434`    |
+| Ollama Cloud                               | `ollama-cloud`         | yes (`COMMITSMITH_API_KEY`) | `https://ollama.com`        |
+| OpenAI (or any OpenAI-compatible endpoint) | `openai`               | yes                         | `https://api.openai.com/v1` |
+| Anthropic                                  | `anthropic`            | yes                         | `https://api.anthropic.com` |
 
 ```bash
 # Local Ollama (default) — nothing to set
@@ -128,6 +128,7 @@ pnpm add -g file:.
 > registry package name instead of a local path). Use the explicit `file:`
 > prefix as shown above. If that still fails, pack and install the
 > tarball instead:
+>
 > ```powershell
 > pnpm pack
 > pnpm add -g ./commitsmith-1.0.0.tgz
@@ -223,22 +224,22 @@ Example:
 
 ### Gitmoji mapping
 
-| Gitmoji | Type | Meaning |
-|---|---|---|
-| ✨ | `feat` | new features |
-| 🐛 | `fix` | bug fixes |
-| 📝 | `docs` | documentation |
-| 🎨 | `style` | formatting |
-| ♻️ | `refactor` | code refactoring |
-| ⚡ | `perf` | performance |
-| ✅ | `test` | tests |
-| 🛠️ | `build` | build system |
-| 👷 | `ci` | CI/CD |
-| 🔧 | `chore` | maintenance |
-| 🔒 | `security` | security updates |
-| ♿ | `accessibility` | accessibility improvements |
-| 🗑️ | `removal` | feature or code removal |
-| 💥 | *(overrides the type's emoji)* | commit flagged as a breaking change |
+| Gitmoji | Type                           | Meaning                             |
+| ------- | ------------------------------ | ----------------------------------- |
+| ✨      | `feat`                         | new features                        |
+| 🐛      | `fix`                          | bug fixes                           |
+| 📝      | `docs`                         | documentation                       |
+| 🎨      | `style`                        | formatting                          |
+| ♻️      | `refactor`                     | code refactoring                    |
+| ⚡      | `perf`                         | performance                         |
+| ✅      | `test`                         | tests                               |
+| 🛠️      | `build`                        | build system                        |
+| 👷      | `ci`                           | CI/CD                               |
+| 🔧      | `chore`                        | maintenance                         |
+| 🔒      | `security`                     | security updates                    |
+| ♿      | `accessibility`                | accessibility improvements          |
+| 🗑️      | `removal`                      | feature or code removal             |
+| 💥      | _(overrides the type's emoji)_ | commit flagged as a breaking change |
 
 When a commit is flagged breaking, 💥 replaces the type's normal gitmoji as
 the leading emoji, and the specific bullet responsible is annotated inline
@@ -292,15 +293,15 @@ in `$GIT_EDITOR`/`$EDITOR` (falls back to `notepad`/`vi`) before committing.
 
 ### Which mode should I use?
 
-| Mode | Granularity | Use when |
-|---|---|---|
-| default | one commit for everything staged | quick, single logical change across files |
-| `--split` | merges related files into one commit each, one commit per file for everything else | several files staged together, some of which belong to the same feature/fix and some don't (e.g. a migration + model + seeder for one feature, plus an unrelated typo fix elsewhere) — the common case |
-| `--split --no-group-detection` | strict one commit per file | you specifically want no relatedness detection, e.g. for a quick skim-and-commit workflow |
-| `--split-hunks` | one commit per diff hunk | one file with several distinct, unrelated edits (e.g. multiple refactors in one seeder/class) |
-| `--group` | one commit per detected group of related files, no per-file fallback for a single staged file | same relatedness detection as `--split`, when you want to be explicit about expecting groups |
-| `--check` | read-only — classifies HEAD's existing diff | verifying (by hand, in CI, or in a hook) that someone's handwritten commit message didn't miss a breaking-change flag or use the wrong type |
-| `--release-notes` | read-only — summarizes the diff from a tag/base to HEAD or `--branch <ref>` | writing user-facing release notes for an app store listing or a release announcement |
+| Mode                           | Granularity                                                                                   | Use when                                                                                                                                                                                               |
+| ------------------------------ | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| default                        | one commit for everything staged                                                              | quick, single logical change across files                                                                                                                                                              |
+| `--split`                      | merges related files into one commit each, one commit per file for everything else            | several files staged together, some of which belong to the same feature/fix and some don't (e.g. a migration + model + seeder for one feature, plus an unrelated typo fix elsewhere) — the common case |
+| `--split --no-group-detection` | strict one commit per file                                                                    | you specifically want no relatedness detection, e.g. for a quick skim-and-commit workflow                                                                                                              |
+| `--split-hunks`                | one commit per diff hunk                                                                      | one file with several distinct, unrelated edits (e.g. multiple refactors in one seeder/class)                                                                                                          |
+| `--group`                      | one commit per detected group of related files, no per-file fallback for a single staged file | same relatedness detection as `--split`, when you want to be explicit about expecting groups                                                                                                           |
+| `--check`                      | read-only — classifies HEAD's existing diff                                                   | verifying (by hand, in CI, or in a hook) that someone's handwritten commit message didn't miss a breaking-change flag or use the wrong type                                                            |
+| `--release-notes`              | read-only — summarizes the diff from a tag/base to HEAD or `--branch <ref>`                   | writing user-facing release notes for an app store listing or a release announcement                                                                                                                   |
 
 ---
 
@@ -315,12 +316,12 @@ in `$GIT_EDITOR`/`$EDITOR` (falls back to `notepad`/`vi`) before committing.
    breaking rename split across two files is still flagged 💥 even though
    the change touches multiple files.
 3. Every staged file is guaranteed to end up in exactly one commit:
-    - if the model misses or duplicates a file, leftover files are swept
-      into a trailing `🔧 chore: update remaining files` group rather than
-      silently dropped
-    - if the model's response doesn't parse into a valid grouping at all,
-      `--split` automatically falls back to a strict one-commit-per-file
-      split, and `--group` does the same
+   - if the model misses or duplicates a file, leftover files are swept
+     into a trailing `🔧 chore: update remaining files` group rather than
+     silently dropped
+   - if the model's response doesn't parse into a valid grouping at all,
+     `--split` automatically falls back to a strict one-commit-per-file
+     split, and `--group` does the same
 4. For `--split`, if only one file is staged there's nothing to detect
    relatedness among, so it skips straight to a one-commit-per-file split
    (trivially, a single commit). `--group` falls back to the default
@@ -466,11 +467,11 @@ file (first 30). Likely secrets are redacted before anything is sent.
 Diffs are sent to a model, so every request is passed through a secret guard
 first (`COMMITSMITH_SECRET_GUARD`, or `secretGuard` in config):
 
-| Mode | Behavior |
-|---|---|
+| Mode               | Behavior                                                                                                                                          |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `redact` (default) | Likely secrets become `[REDACTED:…]` in what the model sees, and a warning is printed. The secret is **still in your changes** — don't commit it. |
-| `block` | Refuses to send anything that contains a likely secret. |
-| `off` | No filtering (also `--no-secret-guard` for one run). |
+| `block`            | Refuses to send anything that contains a likely secret.                                                                                           |
+| `off`              | No filtering (also `--no-secret-guard` for one run).                                                                                              |
 
 It recognizes AWS, GitHub, Slack, Google, OpenAI, Anthropic and Stripe keys, JWTs,
 private-key blocks, `password`/`api_key`/`token = "…"` assignments (placeholders
@@ -511,10 +512,13 @@ only docs/test/ci/style/chore commits mean **none**. Tags keep the prefix of the
 ```markdown
 # Changelog
 
-## [Unreleased]            ← commits since the newest tag
-## [1.0.4] - 2026-11-26    ← commits between 1.0.3 and 1.0.4, dated by the tag
+## [Unreleased] ← commits since the newest tag
+
+## [1.0.4] - 2026-11-26 ← commits between 1.0.3 and 1.0.4, dated by the tag
+
 ## [1.0.3] - 2026-11-26
-## [1.0.0] - 2026-11-26    ← oldest tag: everything up to it
+
+## [1.0.0] - 2026-11-26 ← oldest tag: everything up to it
 ```
 
 Each section lists breaking changes first (with their footers), then commits by type;
@@ -522,7 +526,7 @@ Each section lists breaking changes first (with their footers), then commits by 
 
 - **It writes `CHANGELOG.md`** in the current directory by default (`--output <file>` picks
   another file, `--stdout` prints instead). The file is created if it is missing. If it
-  exists it is *merged*, not overwritten: `[Unreleased]` is refreshed, releases that are missing are inserted in version
+  exists it is _merged_, not overwritten: `[Unreleased]` is refreshed, releases that are missing are inserted in version
   order, and releases already in the file are left exactly as you wrote them. `--rebuild`
   regenerates the whole file instead.
 - **`--release-version <v>`** labels the unreleased changes as `<v>` with today’s date
@@ -666,18 +670,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: masgeek/commitsmith/release@main   # pin a tag or SHA in real projects
+      - uses: masgeek/commitsmith/release@main # pin a tag or SHA in real projects
 ```
 
-| Input | Default | |
-|---|---|---|
-| `token` | `github.token` | Pushes the tag and creates the release. Releases made with the default token don't trigger other workflows — pass a GitHub App or PAT token if a publish workflow should start. |
-| `dry-run` | `false` | Work out the version and notes (outputs, job summary) but tag and release nothing. |
-| `draft` | `false` | Create the release as a draft. |
-| `title-prefix` | `Version ` | Release title = prefix + tag. |
-| `version` | `latest` | commitsmith version to run (npm version or dist-tag). |
-| `cli` | — | Run this command instead of the npm package, e.g. `node commitsmith.mjs`. |
-| `setup-node`, `node-version` | `true`, `22` | Install Node first (set `setup-node: false` if the job already did). |
+| Input                        | Default        |                                                                                                                                                                                 |
+| ---------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `token`                      | `github.token` | Pushes the tag and creates the release. Releases made with the default token don't trigger other workflows — pass a GitHub App or PAT token if a publish workflow should start. |
+| `dry-run`                    | `false`        | Work out the version and notes (outputs, job summary) but tag and release nothing.                                                                                              |
+| `draft`                      | `false`        | Create the release as a draft.                                                                                                                                                  |
+| `title-prefix`               | `Version `     | Release title = prefix + tag.                                                                                                                                                   |
+| `version`                    | `latest`       | commitsmith version to run (npm version or dist-tag).                                                                                                                           |
+| `cli`                        | —              | Run this command instead of the npm package, e.g. `node commitsmith.mjs`.                                                                                                       |
+| `setup-node`, `node-version` | `true`, `22`   | Install Node first (set `setup-node: false` if the job already did).                                                                                                            |
 
 Outputs: `released`, `tag`, `level` (`major`/`minor`/`patch`/`none`), `breaking`, `notes-file`
 — so later steps can react, e.g. `if: steps.release.outputs.released == 'true'`. The action
@@ -759,10 +763,10 @@ AI providers:
 The key path is found even when a project config exists: bot settings fall back
 to the global config file. Or skip the wizard and provide one of:
 
-| Credentials | Variables |
-|---|---|
-| A bot account's token (e.g. a fine-grained PAT with **Pull requests: write** on the repo) | `COMMITSMITH_GH_TOKEN` |
-| A GitHub App installed on the repo (needs **Pull requests: write**, **Contents: read**) | `COMMITSMITH_GH_APP_ID` (App ID or client ID), `COMMITSMITH_GH_APP_KEY_PATH` (path to the `.pem` private key); optional `COMMITSMITH_GH_APP_INSTALLATION_ID` |
+| Credentials                                                                               | Variables                                                                                                                                                    |
+| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A bot account's token (e.g. a fine-grained PAT with **Pull requests: write** on the repo) | `COMMITSMITH_GH_TOKEN`                                                                                                                                       |
+| A GitHub App installed on the repo (needs **Pull requests: write**, **Contents: read**)   | `COMMITSMITH_GH_APP_ID` (App ID or client ID), `COMMITSMITH_GH_APP_KEY_PATH` (path to the `.pem` private key); optional `COMMITSMITH_GH_APP_INSTALLATION_ID` |
 
 For an App, `commitsmith` signs a short-lived JWT with the key and exchanges it
 for an installation token (valid about an hour) each run; the installation is
@@ -921,17 +925,17 @@ commitsmith init
 Safe to run before Ollama is reachable, outside a git repo, and right after
 installing. Re-run it any time to overwrite a config (it asks first).
 
-| Variable | Default | Description |
-|---|---|---|
-| `COMMITSMITH_PROVIDER` | `ollama` | `ollama` \| `ollama-cloud` \| `openai` \| `anthropic` — see [Providers](#providers) |
-| `COMMITSMITH_API_KEY` | *(none)* | required for every provider except local `ollama` |
-| `COMMITSMITH_MODEL` | provider-dependent | model to use (see [Providers](#providers) for each provider's default) |
-| `COMMITSMITH_HOST` | provider's standard API base URL | override to point `openai` at a compatible endpoint, or any provider at a proxy |
-| `COMMITSMITH_MAX_DIFF` | `6000` | Max characters of diff sent per request (larger diffs are truncated) |
-| `COMMITSMITH_TIMEOUT_MS` | `60000` | Per-request inactivity timeout, in milliseconds (resets on every streamed chunk) |
-| `COMMITSMITH_GROUP_MAX_DIFF_PER_FILE` | `1200` | Max characters of *each file's* diff sent during `--split`/`--group` relatedness detection (all staged files are sent together in one request) |
-| `COMMITSMITH_RELEASE_NOTES_CONTEXT` | *(none)* | short product description injected into the `--release-notes` prompt (config key `releaseNotesContext`) |
-| `COMMITSMITH_FALLBACK_MODELS` | *(none)* | comma-separated models to try, in order, on the same provider, if the primary model fails or times out |
+| Variable                              | Default                          | Description                                                                                                                                    |
+| ------------------------------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `COMMITSMITH_PROVIDER`                | `ollama`                         | `ollama` \| `ollama-cloud` \| `openai` \| `anthropic` — see [Providers](#providers)                                                            |
+| `COMMITSMITH_API_KEY`                 | _(none)_                         | required for every provider except local `ollama`                                                                                              |
+| `COMMITSMITH_MODEL`                   | provider-dependent               | model to use (see [Providers](#providers) for each provider's default)                                                                         |
+| `COMMITSMITH_HOST`                    | provider's standard API base URL | override to point `openai` at a compatible endpoint, or any provider at a proxy                                                                |
+| `COMMITSMITH_MAX_DIFF`                | `6000`                           | Max characters of diff sent per request (larger diffs are truncated)                                                                           |
+| `COMMITSMITH_TIMEOUT_MS`              | `60000`                          | Per-request inactivity timeout, in milliseconds (resets on every streamed chunk)                                                               |
+| `COMMITSMITH_GROUP_MAX_DIFF_PER_FILE` | `1200`                           | Max characters of _each file's_ diff sent during `--split`/`--group` relatedness detection (all staged files are sent together in one request) |
+| `COMMITSMITH_RELEASE_NOTES_CONTEXT`   | _(none)_                         | short product description injected into the `--release-notes` prompt (config key `releaseNotesContext`)                                        |
+| `COMMITSMITH_FALLBACK_MODELS`         | _(none)_                         | comma-separated models to try, in order, on the same provider, if the primary model fails or times out                                         |
 
 ### Config file
 
@@ -1113,7 +1117,7 @@ A manual alternative is `pnpm version patch` (or `minor`/`major`) followed by
 `git push --follow-tags`, but the automated path above is the normal one.
 
 > First-ever publish only: npm's Trusted Publisher config must point at an
-> *existing* package, so the very first release has to be published
+> _existing_ package, so the very first release has to be published
 > manually with a token before Trusted Publishing can be configured on
 > npmjs.com for this package.
 

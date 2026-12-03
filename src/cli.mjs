@@ -73,7 +73,16 @@ import { maybeInteractiveStage, maybeInteractivePickRunOptions } from './modes/i
 function warnStrayFlags() {
   // --from/--branch select the range for check, breaking, bump, changelog, release, reword and lint-commits;
   // --output also names the changelog file; --copy works with --standup.
-  const rangeModes = checkMode || breakingMode || bumpMode || changelogMode || reviewMode || releaseMode || releaseTagsMode || rewordMode || lintCommitsMode;
+  const rangeModes =
+    checkMode ||
+    breakingMode ||
+    bumpMode ||
+    changelogMode ||
+    reviewMode ||
+    releaseMode ||
+    releaseTagsMode ||
+    rewordMode ||
+    lintCommitsMode;
   const strayFlags = releaseNotesFlagsUsed.filter(
     (f) =>
       !(rangeModes && (f === '--from' || f === '--branch')) &&
@@ -84,7 +93,9 @@ function warnStrayFlags() {
     console.warn(`${strayFlags.join(', ')} only apply with --release-notes; ignoring.`);
   }
   // --release also takes --draft and --as-bot (for the GitHub Release).
-  const strayPr = prFlagsUsed.filter((f) => !((releaseMode || releaseTagsMode || bumpMode) && (f === '--draft' || f === '--as-bot')));
+  const strayPr = prFlagsUsed.filter(
+    (f) => !((releaseMode || releaseTagsMode || bumpMode) && (f === '--draft' || f === '--as-bot'))
+  );
   if (!prMode && strayPr.length > 0) {
     console.warn(`${strayPr.join(', ')} only apply with --pr; ignoring.`);
   }

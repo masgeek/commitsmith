@@ -17,8 +17,8 @@ on:
 # Trusted Publisher, pointing at this repo + this workflow filename.
 
 permissions:
-  contents: write   # write needed so the "Comment on release" step can post
-  id-token: write   # required — this is what lets npm mint the OIDC token
+  contents: write # write needed so the "Comment on release" step can post
+  id-token: write # required — this is what lets npm mint the OIDC token
 
 jobs:
   publish:

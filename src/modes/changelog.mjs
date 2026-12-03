@@ -37,7 +37,12 @@ export function buildChangelogSections({ tags, from = null, commitsFor, all = fa
     {
       unreleased: true,
       version: unreleasedLabel,
-      markdown: formatChangelogSection({ version: unreleasedLabel, date: today, commits: commitsFor(unreleasedBase, null), all }),
+      markdown: formatChangelogSection({
+        version: unreleasedLabel,
+        date: today,
+        commits: commitsFor(unreleasedBase, null),
+        all,
+      }),
     },
   ];
   for (const r of releases) {
@@ -70,7 +75,8 @@ export function buildChangelogSections({ tags, from = null, commitsFor, all = fa
 export function runChangelogMode() {
   const targetRef = releaseNotesBranch || 'HEAD';
   if (!resolveCommit(targetRef)) die(`--branch: "${targetRef}" is not a valid ref in this repo.`);
-  if (releaseNotesFromRef && !resolveCommit(releaseNotesFromRef)) die(`--from: "${releaseNotesFromRef}" is not a valid ref in this repo.`);
+  if (releaseNotesFromRef && !resolveCommit(releaseNotesFromRef))
+    die(`--from: "${releaseNotesFromRef}" is not a valid ref in this repo.`);
 
   const tags = listVersionTags(targetRef);
   const sections = buildChangelogSections({
@@ -101,7 +107,8 @@ export function runChangelogMode() {
     if (err.code !== 'ENOENT') die(`Could not read ${file}: ${err.code || err.message}`);
   }
 
-  const content = changelogRebuild || !existing.trim() ? renderChangelog(wanted) : mergeChangelogSections(existing, wanted);
+  const content =
+    changelogRebuild || !existing.trim() ? renderChangelog(wanted) : mergeChangelogSections(existing, wanted);
   try {
     fs.writeFileSync(file, content, 'utf8');
   } catch (err) {

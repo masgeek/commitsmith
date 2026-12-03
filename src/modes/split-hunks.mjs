@@ -51,9 +51,13 @@ export async function runSplitHunksMode() {
 
       execFileSync('git', ['add', '--', filePath], { stdio: 'ignore' });
       if (shouldCommit) {
-        const { proceed, message: finalMessage } = await confirmWithEdit(`Commit "${filePath}" with this message?`, message, {
-          regenerate: (feedback) => generateMessageForDiffText(fileDiff, filePath, feedback),
-        });
+        const { proceed, message: finalMessage } = await confirmWithEdit(
+          `Commit "${filePath}" with this message?`,
+          message,
+          {
+            regenerate: (feedback) => generateMessageForDiffText(fileDiff, filePath, feedback),
+          }
+        );
         if (proceed) commitWithMessage(finalMessage, filePath);
         else console.log(`Skipped ${filePath}.`);
       }
@@ -85,9 +89,7 @@ export async function runSplitHunksMode() {
         });
       } catch (err) {
         const stderr = err.stderr ? err.stderr.toString() : '';
-        const isPatchConflict = /patch does not apply|while searching for|corrupt patch|malformed patch/i.test(
-          stderr
-        );
+        const isPatchConflict = /patch does not apply|while searching for|corrupt patch|malformed patch/i.test(stderr);
         if (!isPatchConflict) {
           die(`git apply failed unexpectedly for ${filePath}: ${stderr || err.message}`);
         }
@@ -99,9 +101,13 @@ export async function runSplitHunksMode() {
         const remainingLabel = `${filePath} (remaining changes)`;
         const message = await generateMessageFor(null, remainingLabel);
         if (shouldCommit) {
-          const { proceed, message: finalMessage } = await confirmWithEdit(`Commit remaining "${filePath}" changes?`, message, {
-            regenerate: (feedback) => generateMessageFor(null, remainingLabel, feedback),
-          });
+          const { proceed, message: finalMessage } = await confirmWithEdit(
+            `Commit remaining "${filePath}" changes?`,
+            message,
+            {
+              regenerate: (feedback) => generateMessageFor(null, remainingLabel, feedback),
+            }
+          );
           if (proceed) commitWithMessage(finalMessage, filePath);
         }
         break;

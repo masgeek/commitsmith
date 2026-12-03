@@ -1,6 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseModelJson, formatCommitMessage, fallbackFromRawText, parseGroupingResult, parseReleaseNotes, limitReleaseNotes, formatReleaseNotes } from '../src/parsing.mjs';
+import {
+  parseModelJson,
+  formatCommitMessage,
+  fallbackFromRawText,
+  parseGroupingResult,
+  parseReleaseNotes,
+  limitReleaseNotes,
+  formatReleaseNotes,
+} from '../src/parsing.mjs';
 
 test('parseModelJson extracts a JSON object embedded in surrounding text', () => {
   const raw = 'Sure, here you go:\n{"type":"feat","subject":"add thing"}\nHope that helps!';
@@ -46,7 +54,10 @@ test('formatCommitMessage adds a footer even when the model gives no breaking re
 });
 
 test('formatCommitMessage has no footer for non-breaking changes', () => {
-  assert.doesNotMatch(formatCommitMessage({ type: 'fix', subject: 'x', breakingReason: 'ignored' }).message, /BREAKING/);
+  assert.doesNotMatch(
+    formatCommitMessage({ type: 'fix', subject: 'x', breakingReason: 'ignored' }).message,
+    /BREAKING/
+  );
 });
 
 test('formatCommitMessage ignores the breaking flag when detection is disabled', () => {

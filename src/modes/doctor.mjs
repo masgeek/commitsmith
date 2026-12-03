@@ -23,7 +23,13 @@ export function checkNodeVersion(version = process.versions.node) {
 /** Counts by status and the exit code: 1 when anything failed. */
 export function summarizeChecks(checks) {
   const count = (s) => checks.filter((c) => c.status === s).length;
-  return { ok: count('ok'), warn: count('warn'), fail: count('fail'), skip: count('skip'), exitCode: count('fail') > 0 ? 1 : 0 };
+  return {
+    ok: count('ok'),
+    warn: count('warn'),
+    fail: count('fail'),
+    skip: count('skip'),
+    exitCode: count('fail') > 0 ? 1 : 0,
+  };
 }
 
 const ICON = { ok: chalk.green('✔'), warn: chalk.yellow('⚠'), fail: chalk.red('✖'), skip: chalk.dim('–') };
@@ -42,15 +48,23 @@ async function providerChecks(config) {
   const { PROVIDER, MODEL, HOST, API_KEY, fileConfigPath } = config;
   checks.push(
     result('ok', 'Provider', `${PROVIDER} · ${MODEL} · ${HOST}`),
-    fileConfigPath ? result('ok', 'Config file', fileConfigPath) : result('warn', 'Config file', 'none found — using env vars and defaults (run `commitsmith init`).')
+    fileConfigPath
+      ? result('ok', 'Config file', fileConfigPath)
+      : result('warn', 'Config file', 'none found — using env vars and defaults (run `commitsmith init`).')
   );
 
   if (PROVIDER !== 'ollama') {
-    checks.push(API_KEY ? result('ok', 'API key', 'found (env, config file or keychain)') : result('fail', 'API key', `missing for ${PROVIDER} — set COMMITSMITH_API_KEY or run \`commitsmith init\`.`));
+    checks.push(
+      API_KEY
+        ? result('ok', 'API key', 'found (env, config file or keychain)')
+        : result('fail', 'API key', `missing for ${PROVIDER} — set COMMITSMITH_API_KEY or run \`commitsmith init\`.`)
+    );
   }
 
   const probe = await probeProvider();
-  checks.push(probe.ok ? result('ok', 'Provider reachable') : result('fail', 'Provider reachable', probe.message.split('\n')[0]));
+  checks.push(
+    probe.ok ? result('ok', 'Provider reachable') : result('fail', 'Provider reachable', probe.message.split('\n')[0])
+  );
 
   if (probe.ok) {
     try {
@@ -58,7 +72,11 @@ async function providerChecks(config) {
       checks.push(
         models.includes(MODEL)
           ? result('ok', 'Model available', MODEL)
-          : result('warn', 'Model available', `"${MODEL}" is not in the provider's model list (${models.length} models) — check COMMITSMITH_MODEL or run \`commitsmith use\`.`)
+          : result(
+              'warn',
+              'Model available',
+              `"${MODEL}" is not in the provider's model list (${models.length} models) — check COMMITSMITH_MODEL or run \`commitsmith use\`.`
+            )
       );
     } catch (err) {
       checks.push(result('skip', 'Model available', `could not list models (${err.message})`));
@@ -70,7 +88,11 @@ async function providerChecks(config) {
 async function githubChecks(config) {
   const checks = [];
   const gh = checkGh();
-  checks.push(gh.ok ? result('ok', 'GitHub CLI (gh)', 'installed and logged in') : result('warn', 'GitHub CLI (gh)', `${gh.reason} (only needed for --pr)`));
+  checks.push(
+    gh.ok
+      ? result('ok', 'GitHub CLI (gh)', 'installed and logged in')
+      : result('warn', 'GitHub CLI (gh)', `${gh.reason} (only needed for --pr)`)
+  );
 
   const bot = config.GITHUB_BOT;
   if (bot.token) {
@@ -81,8 +103,16 @@ async function githubChecks(config) {
       const info = await verifyBotSetup({ bot, remoteUrl: getRemoteUrl('origin') });
       checks.push(
         info.installedOnRepo === false
-          ? result('warn', 'PR bot (GitHub App)', `"${info.appName}" authenticates but is not installed on ${info.repo.owner}/${info.repo.repo}.`)
-          : result('ok', 'PR bot (GitHub App)', `"${info.appName}"${info.repo && info.installedOnRepo ? ` installed on ${info.repo.owner}/${info.repo.repo}` : ''}`)
+          ? result(
+              'warn',
+              'PR bot (GitHub App)',
+              `"${info.appName}" authenticates but is not installed on ${info.repo.owner}/${info.repo.repo}.`
+            )
+          : result(
+              'ok',
+              'PR bot (GitHub App)',
+              `"${info.appName}"${info.repo && info.installedOnRepo ? ` installed on ${info.repo.owner}/${info.repo.repo}` : ''}`
+            )
       );
     } catch (err) {
       checks.push(result('fail', 'PR bot (GitHub App)', err.message));
@@ -130,7 +160,11 @@ function projectChecks(config) {
       const outdated = hooks.filter((h) => h.state === 'outdated').map((h) => h.name);
       checks.push(
         outdated.length
-          ? result('warn', 'Git hooks', `outdated: ${outdated.join(', ')} — run \`commitsmith hook install\` to refresh`)
+          ? result(
+              'warn',
+              'Git hooks',
+              `outdated: ${outdated.join(', ')} — run \`commitsmith hook install\` to refresh`
+            )
           : installed.length
             ? result('ok', 'Git hooks', installed.join(', '))
             : result('skip', 'Git hooks', 'none installed (`commitsmith hook install`)')
@@ -143,7 +177,11 @@ function projectChecks(config) {
   checks.push(
     onPath('commitsmith')
       ? result('ok', '`commitsmith` on PATH')
-      : result('warn', '`commitsmith` on PATH', 'not found — git hooks do nothing without it (install globally: pnpm add -g @masgeek/commitsmith)')
+      : result(
+          'warn',
+          '`commitsmith` on PATH',
+          'not found — git hooks do nothing without it (install globally: pnpm add -g @masgeek/commitsmith)'
+        )
   );
   return checks;
 }
@@ -153,7 +191,12 @@ export async function runDoctorMode() {
   console.log(chalk.bold('commitsmith doctor\n'));
   const config = await loadConfig();
 
-  const checks = [checkNodeVersion(), ...(await providerChecks(config)), ...(await githubChecks(config)), ...projectChecks(config)];
+  const checks = [
+    checkNodeVersion(),
+    ...(await providerChecks(config)),
+    ...(await githubChecks(config)),
+    ...projectChecks(config),
+  ];
   for (const c of checks) {
     console.log(`${ICON[c.status]} ${c.label}${c.detail ? chalk.dim(` — ${c.detail}`) : ''}`);
   }
