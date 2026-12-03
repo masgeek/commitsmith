@@ -73,20 +73,23 @@ export function flagValue(argv, name) {
   return null;
 }
 
-export const releaseNotesArgErrors = [];
+/** Errors from malformed flag values, whichever mode is selected. */
+export const argErrors = [];
 function readFlag(name) {
   try {
     return flagValue(args, name);
   } catch (err) {
-    releaseNotesArgErrors.push(err.message);
+    argErrors.push({ flag: name, message: err.message });
     return null;
   }
 }
+
 export const releaseNotesFromRef = readFlag('--from');
 export const releaseNotesBranch = readFlag('--branch');
 const maxCharsRaw = readFlag('--max-chars');
 const maxCharsValid = maxCharsRaw !== null && /^[1-9]\d*$/.test(maxCharsRaw);
-if (maxCharsRaw !== null && !maxCharsValid) releaseNotesArgErrors.push('--max-chars must be a positive integer.');
+if (maxCharsRaw !== null && !maxCharsValid)
+  argErrors.push({ flag: '--max-chars', message: '--max-chars must be a positive integer.' });
 export const releaseNotesMaxChars = maxCharsValid ? Number(maxCharsRaw) : null;
 /** All values of a repeatable flag (`--name a --name=b,c`), comma lists split. */
 export function flagValues(argv, name) {
@@ -97,7 +100,7 @@ export function flagValues(argv, name) {
     if (a === name) {
       v = argv[i + 1];
       if (v === undefined || (v.startsWith('-') && v !== '-')) {
-        releaseNotesArgErrors.push(`${name} requires a value.`);
+        argErrors.push({ flag: name, message: `${name} requires a value.` });
         continue;
       }
       i++;
@@ -119,7 +122,7 @@ export const releaseNotesCopy = args.includes('--copy');
 export const releaseNotesOutput = readFlag('--output');
 const storeRaw = readFlag('--store');
 if (storeRaw !== null && !Object.hasOwn(STORE_PRESETS, storeRaw)) {
-  releaseNotesArgErrors.push(`--store must be one of: ${Object.keys(STORE_PRESETS).join(', ')}.`);
+  argErrors.push({ flag: '--store', message: `--store must be one of: ${Object.keys(STORE_PRESETS).join(', ')}.` });
 }
 export const releaseNotesStore = storeRaw !== null && Object.hasOwn(STORE_PRESETS, storeRaw) ? storeRaw : null;
 const langRaw = readFlag('--lang');
@@ -136,42 +139,10 @@ export const standupAuthor = readFlag('--author');
 export const releaseVersion = readFlag('--release-version');
 const failOnRaw = readFlag('--fail-on');
 if (failOnRaw !== null && !['high', 'medium', 'low'].includes(failOnRaw)) {
-  releaseNotesArgErrors.push('--fail-on must be one of: high, medium, low.');
+  argErrors.push({ flag: '--fail-on', message: '--fail-on must be one of: high, medium, low.' });
 }
 /** Lowest review severity that makes `--review` exit 1 (null = never). */
 export const failOn = ['high', 'medium', 'low'].includes(failOnRaw) ? failOnRaw : null;
-/** Flags that only make sense with one mode, as [mode flag, [its flags]] — cli.mjs warns when they appear alone. */
-export const scopedFlagGroups = [
-  ['--bump', ['--apply', '--tag', '--json'], bumpMode],
-  ['--changelog', ['--unreleased', '--rebuild', '--stdout'], changelogMode],
-  ['--changelog, --reword or --release-tags', ['--all'], changelogMode || rewordMode || releaseTagsMode],
-  ['--changelog or --release', ['--release-version'], changelogMode || releaseMode],
-  ['--release', ['--no-changelog'], releaseMode],
-  ['--bump --tag or --release', ['--push', '--github'], bumpMode || releaseMode],
-  ['--fixup', ['--autosquash'], fixupMode],
-  ['--standup', ['--since', '--author', '--all-branches'], standupMode],
-  ['hook', ['--pre-push'], hookMode],
-  ['hook, --amend or --reword', ['--force'], hookMode || amendMode || rewordMode],
-  ['--review', ['--fail-on'], reviewMode],
-].map(([mode, flags, active]) => ({
-  mode,
-  active,
-  used: flags.filter((f) => args.some((a) => a === f || a.startsWith(`${f}=`))),
-}));
-/** Pull-request-only flags on the command line (to warn when used without --pr). */
-export const prFlagsUsed = ['--base', '--draft', '--create', '--as-bot'].filter((f) =>
-  args.some((a) => a === f || a.startsWith(`${f}=`))
-);
-/** Release-notes-only flags on the command line (to warn when used without --release-notes). */
-export const releaseNotesFlagsUsed = [
-  '--from',
-  '--branch',
-  '--max-chars',
-  '--copy',
-  '--output',
-  '--store',
-  '--lang',
-].filter((f) => args.some((a) => a === f || a.startsWith(`${f}=`)));
 export const noGroupDetection = args.includes('--no-group-detection');
 export let breakingDetectionEnabled = !args.includes('--no-breaking-detection');
 export const helpCommand = args[0] === 'help';
