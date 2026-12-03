@@ -101,9 +101,36 @@ export function getWorkingTreeDiff() {
   }
 }
 
+const C_ESCAPES = { a: 7, b: 8, f: 12, n: 10, r: 13, t: 9, v: 11, '"': 34, '\\': 92 };
+
+/** Decodes a path Git wrapped in double quotes (C-style escapes; non-ASCII bytes as \ooo octal) into a plain string. */
+export function unquoteGitPath(quoted) {
+  const body = quoted.slice(1, -1);
+  const bytes = [];
+  for (let i = 0; i < body.length; i++) {
+    if (body[i] !== '\\') {
+      bytes.push(...Buffer.from(body[i], 'utf8'));
+      continue;
+    }
+    const octal = body.slice(i + 1, i + 4);
+    if (/^[0-7]{3}$/.test(octal)) {
+      bytes.push(parseInt(octal, 8));
+      i += 3;
+    } else if (Object.hasOwn(C_ESCAPES, body[i + 1])) {
+      bytes.push(C_ESCAPES[body[++i]]);
+    } else {
+      bytes.push(92);
+    }
+  }
+  return Buffer.from(bytes).toString('utf8');
+}
+
+/** The "b/" path of a file diff, also when Git quoted the header (names with non-ASCII characters, tabs or quotes). */
 export function extractPathFromFileDiff(fileDiff) {
-  const match = fileDiff.match(/^diff --git a\/(.+?) b\/(.+)$/m);
-  return match ? match[2] : null;
+  const match = fileDiff.match(/^diff --git (?:"(?:[^"\\]|\\.)*"|a\/.+?) ("b\/(?:[^"\\]|\\.)*"|b\/.+)$/m);
+  if (!match) return null;
+  const target = match[1].startsWith('"') ? unquoteGitPath(match[1]) : match[1];
+  return target.slice(2);
 }
 
 export function commitWithMessage(message, pathspec) {

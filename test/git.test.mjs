@@ -7,6 +7,15 @@ test('extractPathFromFileDiff reads the "b/" path from a diff header', () => {
   assert.equal(extractPathFromFileDiff(diff), 'src/new.mjs');
 });
 
+test('extractPathFromFileDiff decodes quoted headers (non-ASCII, tab, quote)', () => {
+  const header = (p) => `diff --git "a/${p}" "b/${p}"\n--- "a/${p}"\n+++ "b/${p}"\n`;
+  assert.equal(extractPathFromFileDiff(header('docs/\\303\\251.md')), 'docs/é.md');
+  assert.equal(extractPathFromFileDiff(header('a\\tb.md')), 'a\tb.md');
+  assert.equal(extractPathFromFileDiff(header('say \\"hi\\".md')), 'say "hi".md');
+  // a rename where only one side needed quoting
+  assert.equal(extractPathFromFileDiff('diff --git a/old.md "b/\\303\\251.md"\n'), 'é.md');
+});
+
 test('extractPathFromFileDiff returns null when there is no diff header', () => {
   assert.equal(extractPathFromFileDiff('not a diff'), null);
 });

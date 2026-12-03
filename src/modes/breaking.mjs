@@ -36,11 +36,8 @@ export async function prepareBreakingInput({
   if (!applyFilter) return input;
   const { diff, excluded } = filterDiffByFiles(input.diff, BREAKING_FILES);
   if (excluded.length === 0) return input;
-  if (!diff.trim()) {
-    die(
-      `Nothing to analyze: all ${excluded.length} changed file(s) are excluded from breaking-change detection (${excluded.slice(0, 3).join(', ')}${excluded.length > 3 ? ', …' : ''}).`
-    );
-  }
+  // Every changed file is filtered out: a successful check with nothing to analyze (no model call, exit 0).
+  if (!diff.trim()) return { ...input, diff: '', excluded };
   console.error(chalk.dim(`Skipping ${excluded.length} file(s) excluded from breaking-change detection.`));
   return { ...input, diff };
 }
@@ -83,7 +80,16 @@ async function analyze(diff, label) {
  * 1 if breaking changes were found, 2 if part of the analysis couldn't be
  * parsed (so a gate never passes silently), 0 otherwise.
  */
-export async function runBreakingMode({ source, diff, maxDiff }) {
+export async function runBreakingMode({ source, diff, maxDiff, excluded = [] }) {
+  if (!diff.trim()) {
+    const shown = excluded.slice(0, 3).join(', ') + (excluded.length > 3 ? ', …' : '');
+    console.log(
+      chalk.green(
+        `✅ Nothing to analyze: all ${excluded.length} changed file(s) in ${source} are excluded from breaking-change detection (${shown}).`
+      )
+    );
+    return;
+  }
   // One call when everything fits the diff budget; otherwise one per file so
   // nothing past the truncation point goes unreviewed.
   let units;

@@ -105,9 +105,10 @@ export function detectBreakingFilters(files) {
     const count = considered.filter((f) => f.startsWith(prefix) || f.includes(`/${prefix}`)).length;
     if (count > 0 && !seen.has(`${folder}/**`)) {
       seen.add(`${folder}/**`);
-      // A top-level folder gets a plain prefix; nested ones are matched anywhere.
-      const topLevel = considered.some((f) => f.startsWith(prefix));
-      excludes.push({ pattern: topLevel ? `${folder}/**` : `**/${folder}/**`, reason, count });
+      // `folder/**` only covers the top level; as soon as one match is nested, `**/folder/**` (which also
+      // matches the top level) is needed to skip them all.
+      const nested = considered.some((f) => f.includes(`/${prefix}`));
+      excludes.push({ pattern: nested ? `**/${folder}/**` : `${folder}/**`, reason, count });
     }
   }
   for (const kind of ['test', 'spec']) {

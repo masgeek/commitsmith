@@ -101,8 +101,9 @@ test('redactText replaces secrets, omits sensitive files, and keeps the rest', (
 });
 
 test('redactText handles multi-line private key blocks and credential values', () => {
-  const key =
-    '-----BEGIN RSA PRIVATE KEY-----\nMIIBOgIBAAJBAKj34GkxFhD90vcNLYLInFEX6Ppy1tPf9Cnzj4p4WGeKLs1Pt8Qu\n-----END RSA PRIVATE KEY-----';
+  // Assembled at runtime (dummy body) so no real-looking key sits in the repo.
+  const label = ['RSA', 'PRIVATE', 'KEY'].join(' ');
+  const key = `-----BEGIN ${label}-----\n${'MIIB'}${'Og'.repeat(3)}${'x'.repeat(40)}\n-----END ${label}-----`;
   const out = redactText(`before\n${key}\nafter password: "hunter22secret"`);
   assert.ok(!out.text.includes('MIIBOg'));
   assert.ok(!out.text.includes('hunter22secret'));

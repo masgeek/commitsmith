@@ -48,6 +48,14 @@ test('filterDiffByFiles drops filtered files and reports them', () => {
   assert.equal(filterDiffByFiles(d('.github/a.yml'), { exclude: ['.github/**'] }).diff.trim(), '');
 });
 
+test('filterDiffByFiles filters files whose names Git quotes', () => {
+  const quoted =
+    'diff --git "a/docs/\\303\\251.md" "b/docs/\\303\\251.md"\n--- "a/docs/\\303\\251.md"\n+++ "b/docs/\\303\\251.md"\n@@ -1 +1 @@\n-a\n+b\n';
+  const r = filterDiffByFiles(quoted + d('src/a.mjs'), { exclude: ['docs/**'] });
+  assert.deepEqual(r.excluded, ['docs/é.md']);
+  assert.ok(!r.diff.includes('303') && r.diff.includes('src/a.mjs'));
+});
+
 test('normalizeList accepts arrays and comma strings', () => {
   assert.deepEqual(normalizeList('.a, .b'), ['.a', '.b']);
   assert.deepEqual(normalizeList(['x']), ['x']);
@@ -73,4 +81,13 @@ test('detectBreakingFilters finds source extensions and skippable folders', asyn
   assert.ok(!r.sourceExts.some((e) => e.ext === '.md' || e.ext === '.png'));
   const patterns = r.excludes.map((e) => e.pattern);
   for (const p of ['test/**', 'docs/**', 'dist/**', '**/*.test.*', '**/*.spec.*']) assert.ok(patterns.includes(p), p);
+});
+
+test('detectBreakingFilters suggests **/folder/** when matches are nested too', async () => {
+  const { detectBreakingFilters } = await import('../src/exclude-detect.mjs');
+  const both = detectBreakingFilters(['src/a.js', 'test/a.js', 'packages/core/test/b.js']);
+  assert.ok(both.excludes.some((e) => e.pattern === '**/test/**'));
+  assert.ok(!both.excludes.some((e) => e.pattern === 'test/**'));
+  const top = detectBreakingFilters(['src/a.js', 'test/a.js']);
+  assert.ok(top.excludes.some((e) => e.pattern === 'test/**'));
 });
