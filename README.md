@@ -796,6 +796,36 @@ the diff (per group in `--group`/`--split`), and a hit gets the 💥 header plus
 the `BREAKING CHANGE:` footer. That costs one extra model call per message;
 `--no-breaking-detection` (or `breakingDetection: false`) turns both off.
 
+#### Choosing which files are analyzed
+
+Run `commitsmith init breaking` for a guided setup: it scans the repository,
+lists the code/contract file types and the test/docs/build folders it finds,
+lets you pick what to analyze and skip, and saves `breakingInclude` /
+`breakingExclude` to the project's `.commitsmithrc.json` (or your global config).
+Or set them by hand:
+
+By default every changed file is analyzed except `.github/**` (workflows can't
+break API consumers) and non-code files: docs (`.md .mdx .txt .rst .adoc`),
+images/fonts/media (`.png .jpg .jpeg .gif .webp .ico .svg .pdf .woff .woff2 .ttf .mp4`),
+and lockfiles, source maps, snapshots and logs (`.lock`, `pnpm-lock.yaml`,
+`package-lock.json`, `.map`, `.snap`, `.log`). Narrow it with an include list (extensions or globs)
+and/or an exclude list; include runs first, then exclude:
+
+```bash
+commitsmith --breaking --breaking-include .mjs,.ts --breaking-exclude "**/*.test.*"
+```
+
+```json
+{ "breakingInclude": [".mjs", ".ts", "src/**"], "breakingExclude": [".github/**", "test/**", "*.md"] }
+```
+
+Patterns: `.ext` = extension, `*.md` = file name anywhere, `docs/` = folder,
+`**` crosses folders. Flags (repeatable or comma-separated) override
+`COMMITSMITH_BREAKING_INCLUDE` / `COMMITSMITH_BREAKING_EXCLUDE`, which override
+the config keys. **Setting `breakingExclude` replaces the whole default list**
+— repeat the entries you want to keep (the list is `DEFAULT_BREAKING_EXCLUDE` in `src/exclude.mjs`). Applies to `--breaking`, the pass on generated
+messages and `--check`; not to `--review`.
+
 Exit code: `1` when breaking changes are found, `2` if part of the answer
 couldn't be parsed (so a gate never passes silently), `0` otherwise — handy as
 a pre-release or CI gate. Lockfiles, tests and `.github/` are ignored for
@@ -930,6 +960,8 @@ only" or "Your user profile (global)".
     "groupMaxDiffPerFile": 1200,
     "fallbackModels": ["qwen2.5-coder:1.5b"],
     "breakingDetection": true,
+    "breakingInclude": [],
+    "breakingExclude": [".github/**"],
     "styleExamples": 8,
     "inferScope": true,
     "diffWarnings": true
