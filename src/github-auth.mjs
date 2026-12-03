@@ -12,7 +12,11 @@ const b64url = (input) => Buffer.from(input).toString('base64url');
 export function buildAppJwt({ appId, privateKeyPem, now = Math.floor(Date.now() / 1000) }) {
   const header = b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
   const payload = b64url(JSON.stringify({ iat: now - 60, exp: now + 9 * 60, iss: String(appId) }));
-  const signature = crypto.createSign('RSA-SHA256').update(`${header}.${payload}`).sign(privateKeyPem).toString('base64url');
+  const signature = crypto
+    .createSign('RSA-SHA256')
+    .update(`${header}.${payload}`)
+    .sign(privateKeyPem)
+    .toString('base64url');
   return `${header}.${payload}.${signature}`;
 }
 
@@ -34,7 +38,9 @@ export function loadPrivateKey(keyPath) {
 
 /** { owner, repo } from an ssh/https GitHub remote URL, or null. */
 export function parseGitHubRemote(url) {
-  const m = String(url).trim().match(/github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/);
+  const m = String(url)
+    .trim()
+    .match(/github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/);
   return m ? { owner: m[1], repo: m[2] } : null;
 }
 
@@ -77,7 +83,10 @@ export async function resolveBotToken({ bot, remoteUrl }) {
   let installationId = bot.installationId;
   if (!installationId) {
     const repo = parseGitHubRemote(remoteUrl ?? '');
-    if (!repo) throw new Error('Could not read the GitHub owner/repo from the origin remote; set COMMITSMITH_GH_APP_INSTALLATION_ID.');
+    if (!repo)
+      throw new Error(
+        'Could not read the GitHub owner/repo from the origin remote; set COMMITSMITH_GH_APP_INSTALLATION_ID.'
+      );
     installationId = (await githubApi(`/repos/${repo.owner}/${repo.repo}/installation`, jwt)).id;
   }
 

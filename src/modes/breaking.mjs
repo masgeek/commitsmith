@@ -15,6 +15,7 @@ import { parseBreakingResult, mergeBreakingResults, breakingFooter } from '../pa
 import { callModel } from '../providers/index.mjs';
 import { releaseNotesFromRef, releaseNotesBranch } from '../cli-args.mjs';
 import { die } from '../die.mjs';
+import { filterDiffByFiles } from '../exclude.mjs';
 
 /** Per-file analysis makes one model call per file; cap the cost and say so. */
 export const MAX_BREAKING_FILES = 30;
@@ -25,9 +26,23 @@ export const MAX_BREAKING_FILES = 30;
  * otherwise (nothing staged) the unstaged working-tree changes.
  * Returns { source, diff, maxDiff }.
  */
-export async function prepareBreakingInput({ flag = '--breaking', rangeDiff = getReleaseNotesDiff } = {}) {
-  const { MAX_DIFF } = await loadConfig();
+export async function prepareBreakingInput({
+  flag = '--breaking',
+  rangeDiff = getReleaseNotesDiff,
+  applyFilter = true,
+} = {}) {
+  const { MAX_DIFF, BREAKING_FILES } = await loadConfig();
+  const input = await collectInput({ flag, rangeDiff, MAX_DIFF });
+  if (!applyFilter) return input;
+  const { diff, excluded } = filterDiffByFiles(input.diff, BREAKING_FILES);
+  if (excluded.length === 0) return input;
+  // Every changed file is filtered out: a successful check with nothing to analyze (no model call, exit 0).
+  if (!diff.trim()) return { ...input, diff: '', excluded };
+  console.error(chalk.dim(`Skipping ${excluded.length} file(s) excluded from breaking-change detection.`));
+  return { ...input, diff };
+}
 
+async function collectInput({ flag, rangeDiff, MAX_DIFF }) {
   if (releaseNotesFromRef) {
     const targetRef = releaseNotesBranch || 'HEAD';
     if (!resolveCommit(targetRef)) die(`--branch: "${targetRef}" is not a valid ref in this repo.`);
@@ -65,7 +80,16 @@ async function analyze(diff, label) {
  * 1 if breaking changes were found, 2 if part of the analysis couldn't be
  * parsed (so a gate never passes silently), 0 otherwise.
  */
-export async function runBreakingMode({ source, diff, maxDiff }) {
+export async function runBreakingMode({ source, diff, maxDiff, excluded = [] }) {
+  if (!diff.trim()) {
+    const shown = excluded.slice(0, 3).join(', ') + (excluded.length > 3 ? ', …' : '');
+    console.log(
+      chalk.green(
+        `✅ Nothing to analyze: all ${excluded.length} changed file(s) in ${source} are excluded from breaking-change detection (${shown}).`
+      )
+    );
+    return;
+  }
   // One call when everything fits the diff budget; otherwise one per file so
   // nothing past the truncation point goes unreviewed.
   let units;
@@ -78,7 +102,11 @@ export async function runBreakingMode({ source, diff, maxDiff }) {
       return { label: path, diff: truncateDiff(fileDiff, maxDiff) };
     });
     if (files.length > units.length) {
-      console.log(chalk.yellow(`(${files.length} files changed; analyzing the first ${MAX_BREAKING_FILES} — narrow the range to cover the rest)`));
+      console.log(
+        chalk.yellow(
+          `(${files.length} files changed; analyzing the first ${MAX_BREAKING_FILES} — narrow the range to cover the rest)`
+        )
+      );
     }
   }
 
@@ -107,7 +135,11 @@ export async function runBreakingMode({ source, diff, maxDiff }) {
   }
 
   if (unparsed.length > 0) {
-    console.log(chalk.yellow(`\nCould not parse the model's answer for: ${unparsed.join(', ')}. Try again or check COMMITSMITH_MODEL.`));
+    console.log(
+      chalk.yellow(
+        `\nCould not parse the model's answer for: ${unparsed.join(', ')}. Try again or check COMMITSMITH_MODEL.`
+      )
+    );
     if (!merged.breaking) process.exitCode = 2;
   }
 }

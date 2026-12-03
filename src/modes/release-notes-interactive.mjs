@@ -21,7 +21,9 @@ async function pickRef(message, options, initialValue) {
     await clack.select({ message, options: [...options, { value: OTHER, label: 'Other (type a ref)' }], initialValue })
   );
   if (choice !== OTHER) return choice;
-  return unlessCancelled(await clack.text({ message: 'Ref (tag, branch or commit)', validate: (v) => (v?.trim() ? undefined : 'Required') })).trim();
+  return unlessCancelled(
+    await clack.text({ message: 'Ref (tag, branch or commit)', validate: (v) => (v?.trim() ? undefined : 'Required') })
+  ).trim();
 }
 
 /**
@@ -50,12 +52,16 @@ export async function pickReleaseRange() {
   const branches = listBranches();
   const from = await pickRef(
     'From (base)',
-    tags.map((t) => ({ value: t, label: t, hint: 'tag' })).concat(branches.map((b) => ({ value: b, label: b, hint: 'branch' }))),
+    tags
+      .map((t) => ({ value: t, label: t, hint: 'tag' }))
+      .concat(branches.map((b) => ({ value: b, label: b, hint: 'branch' }))),
     tags[0]
   );
   const branch = await pickRef(
     'To (target)',
-    [{ value: 'HEAD', label: 'HEAD', hint: 'current checkout' }].concat(branches.map((b) => ({ value: b, label: b, hint: 'branch' }))),
+    [{ value: 'HEAD', label: 'HEAD', hint: 'current checkout' }].concat(
+      branches.map((b) => ({ value: b, label: b, hint: 'branch' }))
+    ),
     'HEAD'
   );
   return { from, branch: branch === 'HEAD' ? null : branch };
@@ -160,7 +166,10 @@ export async function reviewNotes(initial, regenerate) {
 
     if (action === 'custom') {
       const text = unlessCancelled(
-        await clack.text({ message: 'Instruction for the model', placeholder: 'e.g. focus on the login changes, friendlier tone' })
+        await clack.text({
+          message: 'Instruction for the model',
+          placeholder: 'e.g. focus on the login changes, friendlier tone',
+        })
       );
       if (text.trim()) feedback.push(text.trim());
     } else if (PRESET_FEEDBACK[action]) {
@@ -185,9 +194,13 @@ export async function chooseOutputAction() {
   );
   if (action !== 'save') return { copy: action === 'copy', file: null };
 
-  const file = unlessCancelled(await clack.text({ message: 'File path', initialValue: 'RELEASE_NOTES.md' })).trim() || 'RELEASE_NOTES.md';
+  const file =
+    unlessCancelled(await clack.text({ message: 'File path', initialValue: 'RELEASE_NOTES.md' })).trim() ||
+    'RELEASE_NOTES.md';
   if (fs.existsSync(file)) {
-    const overwrite = unlessCancelled(await clack.confirm({ message: `${file} exists. Overwrite?`, initialValue: false }));
+    const overwrite = unlessCancelled(
+      await clack.confirm({ message: `${file} exists. Overwrite?`, initialValue: false })
+    );
     if (!overwrite) return { copy: false, file: null };
   }
   return { copy: false, file };

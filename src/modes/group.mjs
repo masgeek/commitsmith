@@ -5,7 +5,12 @@ import { buildGroupingPrompt } from '../prompts.mjs';
 import { parseGroupingResult } from '../parsing.mjs';
 import { callModel } from '../providers/index.mjs';
 import { confirmWithEdit } from '../ui.mjs';
-import { generateMessageForDiffText, addBreakingFooterIfNeeded, addTicketFooter, getEffectiveRules } from '../generate.mjs';
+import {
+  generateMessageForDiffText,
+  addBreakingFooterIfNeeded,
+  addTicketFooter,
+  getEffectiveRules,
+} from '../generate.mjs';
 import { shouldCommit, autoYes, breakingDetectionEnabled } from '../cli-args.mjs';
 import { isInteractive } from '../tty.mjs';
 import { printGroups, reviewGroups } from './group-review.mjs';
@@ -46,7 +51,11 @@ export async function runGroupedCommitFlow(files) {
   const { MAX_DIFF } = await loadConfig();
   for (const g of groups) {
     if (!g.breaking) {
-      const reviewed = await addBreakingFooterIfNeeded(g.message, truncateDiff(getStagedDiff(g.files), MAX_DIFF), g.files.join(', '));
+      const reviewed = await addBreakingFooterIfNeeded(
+        g.message,
+        truncateDiff(getStagedDiff(g.files), MAX_DIFF),
+        g.files.join(', ')
+      );
       g.message = reviewed.message;
       g.breaking = reviewed.breaking;
     }

@@ -6,7 +6,13 @@ import chalk from 'chalk';
  * `commitsmith --<flag> --help` print the full page for one command.
  */
 
-export const GROUPS = ['Write commits', 'Review and safety', 'Versioning and releases', 'Pull requests', 'Setup and diagnostics'];
+export const GROUPS = [
+  'Write commits',
+  'Review and safety',
+  'Versioning and releases',
+  'Pull requests',
+  'Setup and diagnostics',
+];
 
 /** label = what the command looks like in the overview; options = [flag, description][]; examples = [command, comment][]. */
 export const TOPICS = {
@@ -18,12 +24,27 @@ export const TOPICS = {
     description:
       'Generates a conventional-commit message for your staged changes. By default one message covers everything staged; with nothing staged, a terminal run offers to stage files for you. Without --commit it only prints the message.',
     options: [
-      ['--commit', 'Commit after a review menu: commit, edit in $EDITOR, change type or breaking flag, regenerate (optionally with an instruction), skip.'],
+      [
+        '--commit',
+        'Commit after a review menu: commit, edit in $EDITOR, change type or breaking flag, regenerate (optionally with an instruction), skip.',
+      ],
       ['-y', 'Commit without any confirmation.'],
-      ['--split', 'One commit per file; related files are merged into one commit. Add --no-group-detection for strictly one per file.'],
-      ['--split-hunks', 'One commit per diff hunk. Resets the index first; in a terminal you can pick and group hunks. Refuses if the same files have unstaged changes.'],
-      ['--group', 'The model clusters related staged files into commits; in a terminal you can move files between groups before committing.'],
-      ['--dry-run', 'With --split-hunks only: preview hunks and messages without staging or committing.'],
+      [
+        '--split',
+        'One commit per file; related files are merged into one commit. Add --no-group-detection for strictly one per file.',
+      ],
+      [
+        '--split-hunks',
+        'One commit per diff hunk. Resets the index first; in a terminal you can pick and group hunks. Refuses if the same files have unstaged changes.',
+      ],
+      [
+        '--group',
+        'The model clusters related staged files into commits; in a terminal you can move files between groups before committing.',
+      ],
+      [
+        '--dry-run',
+        'With --split-hunks or --pr: preview hunks, messages or the PR without staging, committing or opening anything.',
+      ],
       ['--no-breaking-detection', 'Skip the breaking-change classification and the BREAKING CHANGE footer.'],
       ['--no-gitmoji', 'Drop the leading emoji from the message for this run.'],
       ['--no-secret-guard', 'Send diffs without redacting likely secrets (see: help scan).'],
@@ -53,10 +74,13 @@ export const TOPICS = {
     summary: "regenerate HEAD's message from its diff",
     usage: ['commitsmith --amend [-y [--force]]'],
     description:
-      "Regenerates the message of the last commit from its own diff, shows the usual review menu and rewrites only the message. It refuses when changes are staged, because an amend would fold them in.",
+      'Regenerates the message of the last commit from its own diff, shows the usual review menu and rewrites only the message. It refuses when changes are staged, because an amend would fold them in.',
     options: [
       ['-y', 'Amend without the review menu.'],
-      ['--force', 'With -y, allow amending a commit that is already on a remote branch (needs a force-push afterwards).'],
+      [
+        '--force',
+        'With -y, allow amending a commit that is already on a remote branch (needs a force-push afterwards).',
+      ],
     ],
     examples: [['commitsmith --amend', 'review a new message for HEAD']],
     notes: ['If HEAD is already pushed you are warned, and non-interactive runs need -y plus --force.'],
@@ -71,14 +95,20 @@ export const TOPICS = {
     description:
       'Finds which earlier commit your staged changes belong to — git blame on the lines you changed, ranked by how many lines each commit owns — and records them as a "fixup!" commit for it. Only commits that are not pushed yet are candidates. No model is called.',
     options: [
-      ['--autosquash', 'Also fold the fixup into its target right away with a non-interactive rebase (your unstaged changes are stashed and restored).'],
+      [
+        '--autosquash',
+        'Also fold the fixup into its target right away with a non-interactive rebase (your unstaged changes are stashed and restored).',
+      ],
       ['-y', 'Take the top candidate without asking.'],
     ],
     examples: [
       ['commitsmith --fixup', 'pick the commit from a short list'],
       ['commitsmith --fixup --autosquash -y', 'fold it into the best match immediately'],
     ],
-    notes: ['Brand-new files and code with no history cannot be attributed; make a normal commit for those.', 'Without a terminal and without -y it only prints the suggestion.'],
+    notes: [
+      'Brand-new files and code with no history cannot be attributed; make a normal commit for those.',
+      'Without a terminal and without -y it only prints the suggestion.',
+    ],
     see: ['reword', 'amend'],
   },
 
@@ -93,13 +123,19 @@ export const TOPICS = {
       ['--from <ref>', 'Start the range after this ref instead of the default branch.'],
       ['--all', 'Reword every commit in the range, not just the ones that fail the rules.'],
       ['-y', 'Rewrite without the confirmation prompt.'],
-      ['--force', 'Allow rewriting commits that are already on a remote branch (you then need git push --force-with-lease).'],
+      [
+        '--force',
+        'Allow rewriting commits that are already on a remote branch (you then need git push --force-with-lease).',
+      ],
     ],
     examples: [
       ['commitsmith --reword', 'preview what would change on this branch'],
       ['commitsmith --reword -y', 'rewrite the failing messages'],
     ],
-    notes: ['Needs a straight line of commits: merge commits in the range stop it. Commit signatures are not preserved.', 'The result prints the exact command that restores the old branch.'],
+    notes: [
+      'Needs a straight line of commits: merge commits in the range stop it. Commit signatures are not preserved.',
+      'The result prints the exact command that restores the old branch.',
+    ],
     see: ['lint-commits', 'amend', 'config'],
   },
 
@@ -133,19 +169,32 @@ export const TOPICS = {
     options: [
       ['--from <ref>', 'Analyze everything since this ref instead of your staged (else unstaged) changes.'],
       ['--branch <ref>', 'End of the range (default HEAD). Needs --from.'],
+      [
+        '--breaking-include <ext|glob>',
+        'Only analyze matching files, e.g. .mjs,.ts or "src/**" (repeatable; default: all files).',
+      ],
+      [
+        '--breaking-exclude <glob>',
+        'Skip matching files (repeatable; default: .github/**, docs, images, lockfiles…). Replaces the whole default list.',
+      ],
+    ],
+    notes: [
+      'Guided setup that detects folders and file types from your repo: commitsmith init breaking.',
+      'Exit codes: 0 none found · 1 breaking changes found · 2 part of the answer could not be parsed.',
+      'Filters also apply to the breaking pass on generated commit messages and to --check. Persist them as config keys breakingInclude / breakingExclude (arrays) or COMMITSMITH_BREAKING_INCLUDE / _EXCLUDE (comma lists). Include runs first, then exclude. ".ext" = extension, "*.md" = name anywhere, "docs/" = folder, "**" crosses folders.',
     ],
     examples: [
+      ['commitsmith --breaking --breaking-include .mjs,.ts', 'only look at JS/TS sources'],
       ['commitsmith --breaking', 'check staged changes'],
       ['commitsmith --breaking --from 1.0.0', 'would a release since 1.0.0 be breaking?'],
     ],
-    notes: ['Exit codes: 0 none found · 1 breaking changes found · 2 part of the answer could not be parsed.'],
-    see: ['check'],
+    see: ['init breaking', 'check'],
   },
 
   check: {
     group: 'Review and safety',
     label: '--check',
-    summary: "audit commit messages against their diffs (HEAD, or a whole range)",
+    summary: 'audit commit messages against their diffs (HEAD, or a whole range)',
     usage: ['commitsmith --check [--from <ref> [--branch <ref>]]'],
     description:
       "Re-classifies a commit's diff and warns when its message disagrees: a missed breaking-change flag, a wrong type, or a project-rule violation. Plain --check looks at HEAD; with --from it scans every non-merge commit in the range (the newest 50).",
@@ -202,7 +251,10 @@ export const TOPICS = {
       ['--branch <ref>', 'End of the range (default HEAD).'],
     ],
     examples: [['commitsmith --lint-commits --from origin/main', 'what a PR check runs']],
-    notes: ['Exit 1 when any message fails. The repository ships a ready-made GitHub Action (action.yml) that runs this on pull requests — see the README.', 'Fix failures with: commitsmith --reword.'],
+    notes: [
+      'Exit 1 when any message fails. The repository ships a ready-made GitHub Action (action.yml) that runs this on pull requests — see the README.',
+      'Fix failures with: commitsmith --reword.',
+    ],
     see: ['reword', 'hook', 'check'],
   },
 
@@ -216,7 +268,7 @@ export const TOPICS = {
     options: [
       ['install', 'Write the hooks (pre-commit and commit-msg).'],
       ['--pre-push', 'With install: also add the pre-push gate for unflagged breaking changes.'],
-      ['--force', "With install: replace a hook you wrote yourself (it is backed up as <hook>.commitsmith-backup)."],
+      ['--force', 'With install: replace a hook you wrote yourself (it is backed up as <hook>.commitsmith-backup).'],
       ['uninstall', 'Remove only hooks commitsmith wrote; restores a backup if there is one.'],
       ['status', 'Show which hooks are installed, outdated, foreign or absent.'],
     ],
@@ -241,8 +293,14 @@ export const TOPICS = {
       ['--apply', 'Write the new version into package.json (not committed).'],
       ['--tag', 'Create a local annotated tag with the same prefix style as the last tag (not pushed unless --push).'],
       ['--push', 'With --tag, push that tag to origin (only the tag, never forced).'],
-      ['--github', 'With --tag --push, also create the GitHub Release for that tag (notes = its changelog section; needs gh; --draft and --as-bot apply).'],
-      ['--json', 'Print the result as JSON (current, level, breaking, next, tag, reasons) for CI; tag is null when nothing is releasable. Changes nothing.'],
+      [
+        '--github',
+        'With --tag --push, also create the GitHub Release for that tag (notes = its changelog section; needs gh; --draft and --as-bot apply).',
+      ],
+      [
+        '--json',
+        'Print the result as JSON (current, level, breaking, next, tag, reasons) for CI; tag is null when nothing is releasable. Changes nothing.',
+      ],
     ],
     examples: [
       ['commitsmith --bump', 'show the suggestion and why'],
@@ -258,14 +316,22 @@ export const TOPICS = {
     group: 'Versioning and releases',
     label: '--changelog',
     summary: 'full changelog: unreleased changes plus every tag (offline)',
-    usage: ['commitsmith --changelog [--from <ref>] [--branch <ref>] [--release-version <v>] [--unreleased] [--all] [--output <file> | --stdout] [--rebuild]'],
+    usage: [
+      'commitsmith --changelog [--from <ref>] [--branch <ref>] [--release-version <v>] [--unreleased] [--all] [--output <file> | --stdout] [--rebuild]',
+    ],
     description:
       'Writes CHANGELOG.md (in the current directory) from git history: the unreleased changes first (commits since the newest tag), then every semver tag from newest to oldest with its date and the commits since the previous tag. Within each section breaking changes come first (with their footers), then commits grouped by type; ci, test, style and chore are hidden unless --all.',
     options: [
       ['--stdout', 'Print the changelog instead of writing a file.'],
-      ['--output <file>', 'Write this file instead of CHANGELOG.md. Created if missing; otherwise [Unreleased] is refreshed and missing releases are inserted in order, while releases already in the file are left exactly as written.'],
+      [
+        '--output <file>',
+        'Write this file instead of CHANGELOG.md. Created if missing; otherwise [Unreleased] is refreshed and missing releases are inserted in order, while releases already in the file are left exactly as written.',
+      ],
       ['--unreleased', 'Only the unreleased section.'],
-      ['--release-version <v>', 'Label the unreleased changes as this version (with today’s date) instead of [Unreleased] — use it when cutting a release.'],
+      [
+        '--release-version <v>',
+        'Label the unreleased changes as this version (with today’s date) instead of [Unreleased] — use it when cutting a release.',
+      ],
       ['--from <ref>', 'Only history after this ref (tags up to it are left out).'],
       ['--branch <ref>', 'History up to this ref instead of HEAD.'],
       ['--all', 'Include ci, test, style and chore commits.'],
@@ -284,7 +350,9 @@ export const TOPICS = {
     group: 'Versioning and releases',
     label: '--release',
     summary: 'bump, changelog, commit, tag, push, GitHub Release in one go',
-    usage: ['commitsmith --release [--release-version <v>] [--no-changelog] [--push] [--github [--draft] [--as-bot]] [-y]'],
+    usage: [
+      'commitsmith --release [--release-version <v>] [--no-changelog] [--push] [--github [--draft] [--as-bot]] [-y]',
+    ],
     description:
       'Does the whole release: picks the next version from the commits since the last tag, writes it into package.json, adds a section to CHANGELOG.md, commits "chore(release): <tag>", and creates an annotated tag. With --push it pushes the branch and the tag; with --github it also creates the GitHub Release, using this version’s changelog section as the body. A preview until you confirm or pass -y; it refuses to start with uncommitted changes and never force-pushes.',
     options: [
@@ -292,7 +360,10 @@ export const TOPICS = {
       ['--no-changelog', 'Skip CHANGELOG.md.'],
       ['--push', 'Push the branch and the tag to origin.'],
       ['--github', 'Create the GitHub Release for the pushed tag (needs --push and the gh CLI).'],
-      ['--draft', 'With --github, create the release as a draft. Versions with a prerelease part are marked as pre-releases automatically.'],
+      [
+        '--draft',
+        'With --github, create the release as a draft. Versions with a prerelease part are marked as pre-releases automatically.',
+      ],
       ['--as-bot', 'With --github, create the release as your GitHub App bot (see: help init github).'],
       ['-y', 'Perform every step without asking.'],
       ['--output <file>', 'Changelog file to update instead of CHANGELOG.md.'],
@@ -301,7 +372,10 @@ export const TOPICS = {
       ['commitsmith --release', 'preview the plan'],
       ['commitsmith --release -y --push --github', 'cut and publish a release'],
     ],
-    notes: ['If your repository already tags releases in CI (for example on every merge to main), use --bump or --changelog instead so the two do not collide.', 'Offline unless --push or --github is used; no model is called.'],
+    notes: [
+      'If your repository already tags releases in CI (for example on every merge to main), use --bump or --changelog instead so the two do not collide.',
+      'Offline unless --push or --github is used; no model is called.',
+    ],
     see: ['bump', 'changelog', 'release-notes'],
   },
 
@@ -313,9 +387,15 @@ export const TOPICS = {
     description:
       'Creates GitHub Releases from your tags — the follow-up to `--bump --tag --push`. Each release body is that tag’s changelog section (breaking changes first), built from git history; no model is called. By default it publishes the newest tag if it has no release yet. A preview until you confirm or pass -y.',
     options: [
-      ['--all', 'Backfill: create a release for every tag that has none, oldest first. Only the newest, non-pre-release one is marked "latest".'],
+      [
+        '--all',
+        'Backfill: create a release for every tag that has none, oldest first. Only the newest, non-pre-release one is marked "latest".',
+      ],
       ['--branch <ref>', 'Look at the tags reachable from this ref instead of HEAD.'],
-      ['--draft', 'Create the releases as drafts. Versions with a prerelease part are marked as pre-releases automatically.'],
+      [
+        '--draft',
+        'Create the releases as drafts. Versions with a prerelease part are marked as pre-releases automatically.',
+      ],
       ['--as-bot', 'Create them as your GitHub App bot (see: help init github).'],
       ['-y', 'Create them without asking.'],
     ],
@@ -323,7 +403,9 @@ export const TOPICS = {
       ['commitsmith --bump --tag --push && commitsmith --release-tags -y', 'tag, push and publish'],
       ['commitsmith --release-tags --all', 'preview a backfill of every tag without a release'],
     ],
-    notes: ['Needs the gh CLI. Only tags already on origin qualify (the release is created with --verify-tag); unpushed ones are listed with the push command.'],
+    notes: [
+      'Needs the gh CLI. Only tags already on origin qualify (the release is created with --verify-tag); unpushed ones are listed with the push command.',
+    ],
     see: ['bump', 'release', 'changelog'],
   },
 
@@ -336,7 +418,10 @@ export const TOPICS = {
       'Summarizes what you did recently in plain language: your commits since the last working day (Monday looks back to Friday) plus the files you have uncommitted. The update goes to stdout, the header to stderr.',
     options: [
       ['--since <when>', 'How far back: anything git understands — "yesterday", "3 days ago", "2026-01-15".'],
-      ['--author <who>', 'Report on someone else (a substring of name or email), or "all" for the whole team. Default: you (git user.email).'],
+      [
+        '--author <who>',
+        'Report on someone else (a substring of name or email), or "all" for the whole team. Default: you (git user.email).',
+      ],
       ['--all-branches', 'Include commits on every local branch, not only the current one.'],
       ['--copy', 'Copy the update to the clipboard.'],
     ],
@@ -352,7 +437,9 @@ export const TOPICS = {
     group: 'Versioning and releases',
     label: '--release-notes',
     summary: 'user-facing release notes for store listings',
-    usage: ['commitsmith --release-notes [--from <ref>] [--branch <ref>] [--max-chars <n>] [--store <preset>] [--lang <list>] [--output <file>] [--copy]'],
+    usage: [
+      'commitsmith --release-notes [--from <ref>] [--branch <ref>] [--max-chars <n>] [--store <preset>] [--lang <list>] [--output <file>] [--copy]',
+    ],
     description:
       'Writes short, plain-language release-note bullets from the commits and diff since the last tag, ready to paste into the Play Store, App Store or a release page. In a terminal you get a guided flow: pick the range, pick the destination, review and edit the bullets, add languages, then print, copy or save.',
     options: [
@@ -365,7 +452,9 @@ export const TOPICS = {
       ['--copy', 'Copy the notes to the clipboard.'],
     ],
     examples: [['commitsmith --release-notes --store play --lang fr --copy', 'Play Store notes in two languages']],
-    notes: ['Only the bullets go to stdout; progress goes to stderr, so redirecting to a file works. Describe your product with releaseNotesContext (see: help config).'],
+    notes: [
+      'Only the bullets go to stdout; progress goes to stderr, so redirecting to a file works. Describe your product with releaseNotesContext (see: help config).',
+    ],
     see: ['changelog', 'bump'],
   },
 
@@ -373,7 +462,7 @@ export const TOPICS = {
     group: 'Pull requests',
     label: '--pr',
     summary: 'generate a PR title and description; open or update it via gh',
-    usage: ['commitsmith --pr [--base <branch>] [--create | -y] [--draft] [--as-bot]'],
+    usage: ['commitsmith --pr [--base <branch>] [--create | -y] [--draft] [--as-bot] [--dry-run]'],
     description:
       "Writes a pull request title and description from the branch's commits and diff, with Summary, Breaking changes (from commit footers) and Test plan sections. Preview only until you ask: --create pushes the branch if needed and opens the PR through the GitHub CLI.",
     options: [
@@ -381,10 +470,12 @@ export const TOPICS = {
       ['--create', 'Push and open the PR (or update the open one). -y does the same.'],
       ['--draft', 'Open as a draft.'],
       ['--as-bot', 'Create it as a bot instead of your own login (see: help init github).'],
+      ['--dry-run', 'Preview the title and description without creating or updating anything.'],
     ],
     examples: [
       ['commitsmith --pr', 'preview the title and description'],
       ['commitsmith --pr --create --draft', 'open a draft PR'],
+      ['commitsmith --pr --dry-run', 'preview without the create menu'],
     ],
     notes: [
       'If a PR is already open for the branch it is updated, not duplicated. It never force-pushes.',
@@ -404,6 +495,21 @@ export const TOPICS = {
     examples: [['commitsmith init', 'first-time setup']],
     notes: ['A project config replaces your global one entirely, so give it its own provider and model.'],
     see: ['init github', 'use', 'doctor', 'config'],
+  },
+
+  'init breaking': {
+    group: 'Setup and diagnostics',
+    label: 'init breaking',
+    summary: 'choose which files breaking-change detection checks',
+    usage: ['commitsmith init breaking'],
+    description:
+      'Scans this repository, shows the code/contract file types and the test, docs and build folders it found, and lets you pick which extensions to analyze and which paths to skip. Saves breakingInclude / breakingExclude to the project .commitsmithrc.json or your global config. Skipped files still shape the commit message; they just cannot make it breaking.',
+    options: [],
+    examples: [['commitsmith init breaking', 'then: commitsmith --breaking']],
+    notes: [
+      'A project config replaces your global one entirely, so make sure it also has a provider (commitsmith init).',
+    ],
+    see: ['breaking', 'init'],
   },
 
   'init github': {
@@ -461,10 +567,16 @@ export const TOPICS = {
       ['COMMITSMITH_SECRET_GUARD', 'redact (default) | block | off'],
       ['COMMITSMITH_TICKET_FOOTER', 'footer word for ticket links (Refs)'],
       ['COMMITSMITH_STYLE_EXAMPLES', 'recent commit subjects shown to the model as style examples (8; 0 = off)'],
-      ['config: inferScope, diffWarnings', 'false turns off scope inference from paths / the oversized-change warnings'],
+      [
+        'config: inferScope, diffWarnings',
+        'false turns off scope inference from paths / the oversized-change warnings',
+      ],
       ['COMMITSMITH_RELEASE_NOTES_CONTEXT', 'one-line product description for release notes'],
       ['COMMITSMITH_PR_AS_BOT, _GH_TOKEN', 'open PRs as a bot; a bot account token'],
-      ['COMMITSMITH_GH_APP_ID / _KEY_PATH / _INSTALLATION_ID', 'GitHub App credentials (id, .pem path, optional installation)'],
+      [
+        'COMMITSMITH_GH_APP_ID / _KEY_PATH / _INSTALLATION_ID',
+        'GitHub App credentials (id, .pem path, optional installation)',
+      ],
       ['config: commitRules', '{ scopes, requireScope, allowedTypes, maxSubjectLength, gitmoji }'],
       ['config: ticketLinks, ticketPattern, ticketFooter', 'ticket links from branch names'],
       ['config: breakingDetection, secretGuard, fallbackModels, …', 'same names in camelCase as the env vars'],
@@ -478,8 +590,6 @@ export const TOPICS = {
 
 const GLOBAL_OPTIONS = [
   ['--no-interactive', 'Never prompt (automatic when piped or CI is set). --interactive forces prompts on a terminal.'],
-  ['--no-breaking-detection', 'Skip breaking-change classification.'],
-  ['--no-gitmoji', 'Generate messages without the leading emoji.'],
   ['--no-secret-guard', 'Do not redact likely secrets from what is sent to the model.'],
   ['-h, --help [command]', 'Show this overview, or the page for one command.'],
   ['-v, --version', 'Print the installed version.'],
@@ -493,25 +603,61 @@ const FLAG_TOPICS = {
   '--commit': 'commit',
   '-y': 'commit',
   '--dry-run': 'commit',
+  '--no-style': 'commit',
+  '--no-scope-hint': 'commit',
+  '--no-warnings': 'commit',
+  '--no-group-detection': 'commit',
+  '--no-breaking-detection': 'commit',
+  '--no-gitmoji': 'commit',
+  '--no-secret-guard': 'commit',
+  '--interactive': 'commit',
   '--amend': 'amend',
+  '--force': 'amend',
   '--fixup': 'fixup',
   '--autosquash': 'fixup',
   '--reword': 'reword',
+  '--all': 'changelog',
   '--lint-commits': 'lint-commits',
   '--release': 'release',
   '--push': 'release',
   '--github': 'release',
+  '--no-changelog': 'release',
   '--standup': 'standup',
+  '--since': 'standup',
+  '--author': 'standup',
+  '--all-branches': 'standup',
   '--release-tags': 'release-tags',
   '--review': 'review',
+  '--fail-on': 'review',
   '--breaking': 'breaking',
+  '--breaking-include': 'breaking',
+  '--breaking-exclude': 'breaking',
   '--check': 'check',
   '--scan': 'scan',
   '--lint-message': 'lint-message',
   '--bump': 'bump',
+  '--apply': 'bump',
+  '--tag': 'bump',
+  '--json': 'bump',
   '--changelog': 'changelog',
+  '--unreleased': 'changelog',
+  '--rebuild': 'changelog',
+  '--stdout': 'changelog',
+  '--release-version': 'changelog',
   '--release-notes': 'release-notes',
+  '--from': 'release-notes',
+  '--branch': 'release-notes',
+  '--max-chars': 'release-notes',
+  '--store': 'release-notes',
+  '--lang': 'release-notes',
+  '--copy': 'release-notes',
+  '--output': 'release-notes',
   '--pr': 'pr',
+  '--draft': 'pr',
+  '--create': 'pr',
+  '--as-bot': 'pr',
+  '--base': 'pr',
+  '--pre-push': 'hook',
 };
 
 const ALIASES = {
@@ -561,7 +707,8 @@ export function resolveHelp(args) {
     const topic = normalizeTopic(words.join(' '));
     return topic ? { topic } : { unknown: words.join(' ') };
   }
-  if (args[0] === 'init') return { topic: args[1] === 'github' ? 'init github' : 'init' };
+  if (args[0] === 'init')
+    return { topic: args[1] === 'github' ? 'init github' : args[1] === 'breaking' ? 'init breaking' : 'init' };
   if (['use', 'hook', 'doctor'].includes(args[0])) return { topic: args[0] };
   for (const a of args) if (Object.hasOwn(FLAG_TOPICS, a)) return { topic: FLAG_TOPICS[a] };
   return { topic: null };
@@ -587,7 +734,8 @@ function table(rows, indent = 2, width = 78, minLabelWidth = 0) {
   const labelWidth = Math.min(Math.max(minLabelWidth, ...rows.map(([l]) => l.length)), 34);
   return rows
     .map(([label, text]) => {
-      if (label.length > labelWidth) return `${' '.repeat(indent)}${chalk.bold(label)}\n${wrap(text, width - indent - labelWidth - 2, indent + labelWidth + 2)}`;
+      if (label.length > labelWidth)
+        return `${' '.repeat(indent)}${chalk.bold(label)}\n${wrap(text, width - indent - labelWidth - 2, indent + labelWidth + 2)}`;
       const body = wrap(text, width - indent - labelWidth - 2, indent + labelWidth + 2).slice(indent + labelWidth + 2);
       return `${' '.repeat(indent)}${chalk.bold(label.padEnd(labelWidth))}  ${body}`;
     })
@@ -609,7 +757,10 @@ export function renderOverview() {
     out.push('', chalk.bold(group), table(rows, 2, 78, labelWidth));
   }
   out.push('', chalk.bold('Options for every command'), table(GLOBAL_OPTIONS));
-  out.push('', `Run ${chalk.bold('commitsmith help <command>')} (or ${chalk.bold('commitsmith <command> --help')}) for the full page, e.g. commitsmith help pr.`);
+  out.push(
+    '',
+    `Run ${chalk.bold('commitsmith help <command>')} (or ${chalk.bold('commitsmith <command> --help')}) for the full page, e.g. commitsmith help pr.`
+  );
   return out.join('\n');
 }
 

@@ -14,7 +14,8 @@ export function assertGitRepo() {
 /** pathspec: a single path, an array of paths, or null for everything staged. */
 export function getStagedDiff(pathspec) {
   const paths = Array.isArray(pathspec) ? pathspec : pathspec ? [pathspec] : [];
-  const args = paths.length > 0 ? ['diff', '--staged', '--no-color', '--', ...paths] : ['diff', '--staged', '--no-color'];
+  const args =
+    paths.length > 0 ? ['diff', '--staged', '--no-color', '--', ...paths] : ['diff', '--staged', '--no-color'];
   let diff;
   try {
     diff = execFileSync('git', args, { encoding: 'utf8', maxBuffer: 1024 * 1024 * 20 });
@@ -25,11 +26,20 @@ export function getStagedDiff(pathspec) {
   return diff;
 }
 
+/** File names from `git diff … --name-only`, read with -z so names are never quoted or escaped. */
+function nameOnly(extraArgs) {
+  return execFileSync('git', ['diff', ...extraArgs, '--name-only', '-z'], { encoding: 'utf8' })
+    .split('\0')
+    .filter(Boolean);
+}
+
+export function getUnstagedFiles() {
+  return nameOnly([]);
+}
+
 export function getStagedFiles() {
   try {
-    return execFileSync('git', ['diff', '--staged', '--name-only'], { encoding: 'utf8' })
-      .split('\n')
-      .filter(Boolean);
+    return nameOnly(['--staged']);
   } catch {
     return [];
   }
@@ -102,9 +112,36 @@ export function getWorkingTreeDiff() {
   }
 }
 
+const C_ESCAPES = { a: 7, b: 8, f: 12, n: 10, r: 13, t: 9, v: 11, '"': 34, '\\': 92 };
+
+/** Decodes a path Git wrapped in double quotes (C-style escapes; non-ASCII bytes as \ooo octal) into a plain string. */
+export function unquoteGitPath(quoted) {
+  const body = quoted.slice(1, -1);
+  const bytes = [];
+  for (let i = 0; i < body.length; i++) {
+    if (body[i] !== '\\') {
+      bytes.push(...Buffer.from(body[i], 'utf8'));
+      continue;
+    }
+    const octal = body.slice(i + 1, i + 4);
+    if (/^[0-7]{3}$/.test(octal)) {
+      bytes.push(parseInt(octal, 8));
+      i += 3;
+    } else if (Object.hasOwn(C_ESCAPES, body[i + 1])) {
+      bytes.push(C_ESCAPES[body[++i]]);
+    } else {
+      bytes.push(92);
+    }
+  }
+  return Buffer.from(bytes).toString('utf8');
+}
+
+/** The "b/" path of a file diff, also when Git quoted the header (names with non-ASCII characters, tabs or quotes). */
 export function extractPathFromFileDiff(fileDiff) {
-  const match = fileDiff.match(/^diff --git a\/(.+?) b\/(.+)$/m);
-  return match ? match[2] : null;
+  const match = fileDiff.match(/^diff --git (?:"(?:[^"\\]|\\.)*"|a\/.+?) ("b\/(?:[^"\\]|\\.)*"|b\/.+)$/m);
+  if (!match) return null;
+  const target = match[1].startsWith('"') ? unquoteGitPath(match[1]) : match[1];
+  return target.slice(2);
 }
 
 export function commitWithMessage(message, pathspec) {
@@ -348,12 +385,20 @@ export function getRemoteUrl(name = 'origin') {
 export function getCommitsDetailed(baseRef, targetRef = 'HEAD') {
   let out;
   try {
-    out = execFileSync('git', ['log', '--no-merges', '--format=%H%x1f%s%x1f%b%x1e', baseRef ? `${baseRef}..${targetRef}` : targetRef], {
-      encoding: 'utf8',
-      maxBuffer: 1024 * 1024 * 50,
-    });
+    out = execFileSync(
+      'git',
+      ['log', '--no-merges', '--format=%H%x1f%s%x1f%b%x1e', baseRef ? `${baseRef}..${targetRef}` : targetRef],
+      {
+        encoding: 'utf8',
+        maxBuffer: 1024 * 1024 * 50,
+      }
+    );
   } catch {
-    die(baseRef ? `Could not read commits between "${baseRef}" and "${targetRef}".` : `Could not read the history of "${targetRef}".`);
+    die(
+      baseRef
+        ? `Could not read commits between "${baseRef}" and "${targetRef}".`
+        : `Could not read the history of "${targetRef}".`
+    );
   }
   return out
     .split('\x1e')
@@ -407,7 +452,11 @@ export function amendCommitMessage(message) {
 export function listVersionTags(targetRef = 'HEAD') {
   let out;
   try {
-    out = execFileSync('git', ['for-each-ref', `--merged=${targetRef}`, '--format=%(refname:short)%09%(creatordate:short)', 'refs/tags'], GIT_QUIET);
+    out = execFileSync(
+      'git',
+      ['for-each-ref', `--merged=${targetRef}`, '--format=%(refname:short)%09%(creatordate:short)', 'refs/tags'],
+      GIT_QUIET
+    );
   } catch {
     return [];
   }
@@ -440,7 +489,9 @@ const BIG = { encoding: 'utf8', maxBuffer: 1024 * 1024 * 50, stdio: ['ignore', '
 /** Subjects of the last `n` non-merge commits on HEAD, newest first ([] in an empty repo). */
 export function getRecentSubjects(n = 30) {
   try {
-    return execFileSync('git', ['log', `-${Number(n) || 30}`, '--no-merges', '--format=%s'], BIG).split('\n').filter(Boolean);
+    return execFileSync('git', ['log', `-${Number(n) || 30}`, '--no-merges', '--format=%s'], BIG)
+      .split('\n')
+      .filter(Boolean);
   } catch {
     return [];
   }
@@ -467,7 +518,11 @@ export function getStagedZeroContextDiff() {
 /** `git blame --porcelain` of `count` lines of `file` at HEAD, starting at line `start` ('' when it can't be blamed). */
 export function blameRange(file, start, count) {
   try {
-    return execFileSync('git', ['blame', '--porcelain', '-L', `${start},${start + count - 1}`, 'HEAD', '--', file], BIG);
+    return execFileSync(
+      'git',
+      ['blame', '--porcelain', '-L', `${start},${start + count - 1}`, 'HEAD', '--', file],
+      BIG
+    );
   } catch {
     return '';
   }
@@ -585,9 +640,13 @@ export function rewriteMessages(commits, messages, baseSha) {
 export function moveBranchSafely(branch, oldSha, newSha, backupRef) {
   try {
     execFileSync('git', ['update-ref', backupRef, oldSha], { stdio: 'ignore' });
-    execFileSync('git', ['update-ref', '-m', 'commitsmith: reword', `refs/heads/${branch}`, newSha, oldSha], { stdio: 'ignore' });
+    execFileSync('git', ['update-ref', '-m', 'commitsmith: reword', `refs/heads/${branch}`, newSha, oldSha], {
+      stdio: 'ignore',
+    });
   } catch {
-    die(`Could not update ${branch} (it moved while rewording?). Nothing was changed except the backup ref ${backupRef}.`);
+    die(
+      `Could not update ${branch} (it moved while rewording?). Nothing was changed except the backup ref ${backupRef}.`
+    );
   }
 }
 
@@ -618,7 +677,9 @@ export function autosquashFrom(sha) {
       env: { ...process.env, GIT_SEQUENCE_EDITOR: 'true' },
     });
   } catch {
-    die('The autosquash rebase stopped (conflict?). Resolve it with `git rebase --continue`, or undo with `git rebase --abort`.');
+    die(
+      'The autosquash rebase stopped (conflict?). Resolve it with `git rebase --continue`, or undo with `git rebase --abort`.'
+    );
   }
 }
 

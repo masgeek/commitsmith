@@ -22,7 +22,7 @@ export function pickStyleExamples(subjects, limit = 10) {
 export function styleLines(examples) {
   if (!examples || examples.length === 0) return [];
   return [
-    '- Match the style of this repository\'s recent commits (tone, level of detail, how scopes are named). Never copy a subject:',
+    "- Match the style of this repository's recent commits (tone, level of detail, how scopes are named). Never copy a subject:",
     ...examples.map((e) => `    ${e}`),
   ];
 }
@@ -33,7 +33,14 @@ export function styleLines(examples) {
 
 /** Folders that only organize code; the scope is the thing inside them. */
 const GENERIC_DIRS = new Set(['src', 'lib', 'app', 'source', 'test', 'tests', '__tests__', 'spec', 'specs']);
-const LOCKFILES = new Set(['pnpm-lock.yaml', 'package-lock.json', 'yarn.lock', 'bun.lockb', 'bun.lock', 'npm-shrinkwrap.json']);
+const LOCKFILES = new Set([
+  'pnpm-lock.yaml',
+  'package-lock.json',
+  'yarn.lock',
+  'bun.lockb',
+  'bun.lock',
+  'npm-shrinkwrap.json',
+]);
 
 /**
  * Workspace package roots, as folder prefixes ("packages", "apps"), from
@@ -65,7 +72,11 @@ export function parseWorkspaceRoots(pnpmYaml = '', packageJsonText = '') {
   return [...roots];
 }
 
-const stem = (name) => name.replace(/\.[^.]+$/, '').replace(/\.(test|spec)$/, '').toLowerCase();
+const stem = (name) =>
+  name
+    .replace(/\.[^.]+$/, '')
+    .replace(/\.(test|spec)$/, '')
+    .toLowerCase();
 
 /** The scope one path suggests, or null (lockfiles carry no signal). */
 function scopeOfPath(file, workspaceRoots) {
@@ -103,5 +114,7 @@ export function inferScope(files, { workspaceRoots = [], allowedScopes = [] } = 
 
 /** Prompt line for the inferred scope (empty when none). */
 export function scopeLines(scope) {
-  return scope ? [`- The changed paths all point at the scope "${scope}"; use it unless the change clearly belongs elsewhere.`] : [];
+  return scope
+    ? [`- The changed paths all point at the scope "${scope}"; use it unless the change clearly belongs elsewhere.`]
+    : [];
 }

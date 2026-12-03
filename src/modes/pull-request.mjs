@@ -27,7 +27,8 @@ import { die } from '../die.mjs';
 export function collectBreakingNotes(commits) {
   const notes = extractBreakingNotes(commits);
   for (const { subject, body } of commits) {
-    if (subject.startsWith(BREAKING_GITMOJI) && !/BREAKING[ -]CHANGE:/i.test(body)) notes.push(`Breaking change in: ${subject}`);
+    if (subject.startsWith(BREAKING_GITMOJI) && !/BREAKING[ -]CHANGE:/i.test(body))
+      notes.push(`Breaking change in: ${subject}`);
   }
   return notes;
 }
@@ -150,7 +151,10 @@ export async function runPullRequestMode(input, { interactive = false } = {}) {
   }
 
   console.error(`Pull request: ${head} → ${base}`);
-  if (token) console.error("It will be opened as a bot, not as your own GitHub login (the branch push still uses your git credentials).");
+  if (token)
+    console.error(
+      'It will be opened as a bot, not as your own GitHub login (the branch push still uses your git credentials).'
+    );
   if (existing) {
     console.error(`An open pull request already exists (#${existing.number}): ${existing.url}`);
     console.error('The generated title and description will replace its current ones.');
@@ -180,7 +184,11 @@ export async function runPullRequestMode(input, { interactive = false } = {}) {
       message: 'Pull request',
       options: [
         existing
-          ? { value: 'create', label: `Update pull request #${existing.number}`, hint: 'pushes new commits, replaces title + description' }
+          ? {
+              value: 'create',
+              label: `Update pull request #${existing.number}`,
+              hint: 'pushes new commits, replaces title + description',
+            }
           : { value: 'create', label: 'Create pull request', hint: 'pushes the branch if needed' },
         ...(existing ? [] : [{ value: 'draft', label: 'Create as draft' }]),
         { value: 'title', label: 'Edit title' },
@@ -205,11 +213,18 @@ export async function runPullRequestMode(input, { interactive = false } = {}) {
     } else if (choice === 'body') {
       pr = { ...pr, body: editMessageInEditor(pr.body) };
     } else if (choice === 'copy') {
-      console.error(copyToClipboard(`${pr.title}\n\n${pr.body}`) ? 'Copied to clipboard.' : 'Could not copy: no clipboard tool found.');
+      console.error(
+        copyToClipboard(`${pr.title}\n\n${pr.body}`)
+          ? 'Copied to clipboard.'
+          : 'Could not copy: no clipboard tool found.'
+      );
     } else {
       let feedback = '';
       if (choice === 'regen-note') {
-        const note = await clack.text({ message: 'Instruction for the model', placeholder: 'e.g. emphasize the migration steps' });
+        const note = await clack.text({
+          message: 'Instruction for the model',
+          placeholder: 'e.g. emphasize the migration steps',
+        });
         if (clack.isCancel(note) || !note.trim()) continue;
         feedback = note.trim();
       }

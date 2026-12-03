@@ -88,18 +88,27 @@ export async function confirmWithEdit(question, message, { regenerate } = {}) {
         initialValue: current.match(/^\S+\s+(\w+)/)?.[1],
       });
       if (clack.isCancel(type)) continue;
-      const breaking = await clack.confirm({ message: 'Mark as BREAKING CHANGE?', initialValue: isBreakingMessage(current) });
+      const breaking = await clack.confirm({
+        message: 'Mark as BREAKING CHANGE?',
+        initialValue: isBreakingMessage(current),
+      });
       if (clack.isCancel(breaking)) continue;
       let breakingReason = '';
       if (breaking && !/\n\nBREAKING CHANGE:/.test(current)) {
-        const reason = await clack.text({ message: 'What breaks? (goes in the BREAKING CHANGE footer)', placeholder: 'e.g. config key maxDiff renamed to maxDiffChars' });
+        const reason = await clack.text({
+          message: 'What breaks? (goes in the BREAKING CHANGE footer)',
+          placeholder: 'e.g. config key maxDiff renamed to maxDiffChars',
+        });
         if (!clack.isCancel(reason)) breakingReason = reason.trim();
       }
       current = retypeMessage(current, { type, breaking, breakingReason });
     } else {
       let feedback = '';
       if (choice === 'regen-note') {
-        const note = await clack.text({ message: 'Instruction for the model', placeholder: 'e.g. mention the API change, shorter subject' });
+        const note = await clack.text({
+          message: 'Instruction for the model',
+          placeholder: 'e.g. mention the API change, shorter subject',
+        });
         if (clack.isCancel(note) || !note.trim()) continue;
         feedback = note.trim();
       }

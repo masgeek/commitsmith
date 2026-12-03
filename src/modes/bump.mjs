@@ -3,7 +3,15 @@ import { execFileSync } from 'node:child_process';
 import chalk from 'chalk';
 import { getCommitsDetailed, getLastTag, resolveCommit, pushRefs } from '../git.mjs';
 import { computeBump, bumpVersion, parseVersionTag } from '../conventional.mjs';
-import { releaseNotesFromRef, releaseNotesBranch, bumpApply, bumpTag, bumpJson, releasePush, releaseGithub } from '../cli-args.mjs';
+import {
+  releaseNotesFromRef,
+  releaseNotesBranch,
+  bumpApply,
+  bumpTag,
+  bumpJson,
+  releasePush,
+  releaseGithub,
+} from '../cli-args.mjs';
 import { resolveGhToken, publishTagRelease } from './release-tags.mjs';
 import { die } from '../die.mjs';
 
@@ -41,7 +49,8 @@ function readPackageJson() {
 export function resolveRelease() {
   const targetRef = releaseNotesBranch || 'HEAD';
   if (!resolveCommit(targetRef)) die(`--branch: "${targetRef}" is not a valid ref in this repo.`);
-  if (releaseNotesFromRef && !resolveCommit(releaseNotesFromRef)) die(`--from: "${releaseNotesFromRef}" is not a valid ref in this repo.`);
+  if (releaseNotesFromRef && !resolveCommit(releaseNotesFromRef))
+    die(`--from: "${releaseNotesFromRef}" is not a valid ref in this repo.`);
 
   // Unlike release notes, a target sitting exactly on a tag means "nothing since": no fallback to the previous tag.
   const baseRef = releaseNotesFromRef || getLastTag(targetRef);
@@ -52,7 +61,17 @@ export function resolveRelease() {
   const current = tagInfo?.version ?? (pkgText && readPackageVersion(pkgText)) ?? '0.0.0';
   const { level, reasons } = computeBump(commits);
 
-  return { baseRef, targetRef, commits, current, prefix: tagInfo?.prefix ?? '', level, reasons, next: bumpVersion(current, level), pkgText };
+  return {
+    baseRef,
+    targetRef,
+    commits,
+    current,
+    prefix: tagInfo?.prefix ?? '',
+    level,
+    reasons,
+    next: bumpVersion(current, level),
+    pkgText,
+  };
 }
 
 /** Machine-readable view of a resolved release (for CI): tag/next are null when nothing is releasable. */
@@ -66,11 +85,18 @@ export function bumpSummary(r) {
     breaking: releasable && r.level === 'major',
     next: releasable ? r.next : null,
     tag: releasable ? `${r.prefix}${r.next}` : null,
-    reasons: r.reasons.map((c) => ({ type: c.type, scope: c.scope, description: c.description, breaking: c.breaking, sha: c.sha })),
+    reasons: r.reasons.map((c) => ({
+      type: c.type,
+      scope: c.scope,
+      description: c.description,
+      breaking: c.breaking,
+      sha: c.sha,
+    })),
   };
 }
 
-const describe =(c) => `${c.breaking ? '💥 ' : ''}${c.type}${c.scope ? `(${c.scope})` : ''}: ${c.description}${c.sha ? ` (${c.sha.slice(0, 7)})` : ''}`;
+const describe = (c) =>
+  `${c.breaking ? '💥 ' : ''}${c.type}${c.scope ? `(${c.scope})` : ''}: ${c.description}${c.sha ? ` (${c.sha.slice(0, 7)})` : ''}`;
 
 /**
  * `--bump [--from <ref>] [--branch <ref>] [--apply] [--tag]`: suggests the next
@@ -82,7 +108,7 @@ const describe =(c) => `${c.breaking ? '💥 ' : ''}${c.type}${c.scope ? `(${c.s
 export async function runBumpMode() {
   const r = resolveRelease();
   if (bumpJson) return console.log(JSON.stringify(bumpSummary(r), null, 2));
-  const since =r.baseRef ? `since ${r.baseRef}` : '(no tags yet — whole history)';
+  const since = r.baseRef ? `since ${r.baseRef}` : '(no tags yet — whole history)';
 
   console.log(`Current version: ${r.current}${r.baseRef ? ` (from ${r.baseRef})` : ''}`);
   console.log(`Commits ${since}: ${r.commits.length}\n`);
@@ -92,7 +118,9 @@ export async function runBumpMode() {
     return;
   }
   if (r.level === 'none') {
-    console.log(chalk.yellow('No releasable changes — only docs, tests, CI, style or chore commits. Keep the current version.'));
+    console.log(
+      chalk.yellow('No releasable changes — only docs, tests, CI, style or chore commits. Keep the current version.')
+    );
     return;
   }
 
@@ -102,7 +130,8 @@ export async function runBumpMode() {
   if (r.reasons.length > 8) console.log(`  …and ${r.reasons.length - 8} more`);
 
   if (releasePush && !bumpTag) die('--push needs --tag: it pushes the tag that --bump --tag creates.');
-  if (releaseGithub && !(bumpTag && releasePush)) die('--github needs --tag --push: the GitHub Release is created for the tag you just pushed.');
+  if (releaseGithub && !(bumpTag && releasePush))
+    die('--github needs --tag --push: the GitHub Release is created for the tag you just pushed.');
   if (!bumpApply && !bumpTag) {
     console.log('\nRun again with --apply to write it into package.json, and/or --tag to create the git tag.');
     return;
@@ -133,11 +162,15 @@ export async function runBumpMode() {
         try {
           console.log(chalk.green(`✔ GitHub Release: ${publishTagRelease({ tag, token: ghToken })}`));
         } catch (err) {
-          die(`The tag is pushed but creating the GitHub Release failed: ${err.message}. Retry with: commitsmith --release-tags -y`);
+          die(
+            `The tag is pushed but creating the GitHub Release failed: ${err.message}. Retry with: commitsmith --release-tags -y`
+          );
         }
       }
     } else {
-      console.log(`\nCreated local tag ${tag} (not pushed). Push it with: git push origin ${tag}  (or re-run with --tag --push)`);
+      console.log(
+        `\nCreated local tag ${tag} (not pushed). Push it with: git push origin ${tag}  (or re-run with --tag --push)`
+      );
     }
   }
 }

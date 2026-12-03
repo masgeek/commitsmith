@@ -33,7 +33,11 @@ export function breakingNotesOf(body = '') {
 
 /** Breaking = 💥 header, `type!:`, or a BREAKING CHANGE footer. */
 export function isBreakingCommit({ subject = '', body = '' }) {
-  return Boolean(parseCommitHeader(subject)?.bang) || subject.trimStart().startsWith(BREAKING_GITMOJI) || breakingNotesOf(body).length > 0;
+  return (
+    Boolean(parseCommitHeader(subject)?.bang) ||
+    subject.trimStart().startsWith(BREAKING_GITMOJI) ||
+    breakingNotesOf(body).length > 0
+  );
 }
 
 /** Normalizes a { sha, subject, body } commit for bump/changelog use. Unknown or unparsable types become "other". */
@@ -139,7 +143,8 @@ export function formatChangelogSection({ version, date, commits, all = false }) 
   const breaking = classified.filter((c) => c.breaking);
   if (breaking.length > 0) {
     lines.push('', '### ⚠️ BREAKING CHANGES', '');
-    for (const c of breaking) lines.push(c.notes.length > 0 ? `${entry(c, false)} — ${c.notes.join('; ')}` : entry(c, false));
+    for (const c of breaking)
+      lines.push(c.notes.length > 0 ? `${entry(c, false)} — ${c.notes.join('; ')}` : entry(c, false));
   }
 
   let shown = breaking.length;
@@ -272,7 +277,9 @@ export function lintCommitMessage(message, rules = {}) {
       issues.push(`Scope "${header.scope}" is not allowed. Use one of: ${scopes.join(', ')}.`);
     }
     if (requireScope && !header.scope) {
-      issues.push(`A scope is required: "type(scope): subject"${scopes.length > 0 ? ` with scope one of: ${scopes.join(', ')}` : ''}.`);
+      issues.push(
+        `A scope is required: "type(scope): subject"${scopes.length > 0 ? ` with scope one of: ${scopes.join(', ')}` : ''}.`
+      );
     }
   }
   if (subject.length > maxSubjectLength) {

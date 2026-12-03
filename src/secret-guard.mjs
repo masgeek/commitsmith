@@ -27,9 +27,11 @@ const PATTERNS = [
 ];
 
 /** Whole private-key blocks (BEGIN…END), redacted as one unit. */
-const PRIVATE_KEY_BLOCK = /-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----|$)/g;
+const PRIVATE_KEY_BLOCK =
+  /-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----|$)/g;
 
-const PLACEHOLDER = /^(?:x{3,}|\*+|\.{3,}|<.+>|\$\{.+\}|\{\{.+\}\}|%.+%|(?:your|example|sample|changeme|change_me|placeholder|dummy|fake|todo|redacted).*|none|null|undefined|test|true|false)$/i;
+const PLACEHOLDER =
+  /^(?:x{3,}|\*+|\.{3,}|<.+>|\$\{.+\}|\{\{.+\}\}|%.+%|(?:your|example|sample|changeme|change_me|placeholder|dummy|fake|todo|redacted).*|none|null|undefined|test|true|false)$/i;
 
 /** A credential-assignment value worth flagging: not an obvious placeholder, and not trivially simple. */
 export function looksLikeRealSecret(value) {
@@ -170,7 +172,9 @@ export function guardPrompt(prompt, mode = 'redact') {
   const key = summarize(findings);
   if (!warned.has(key)) {
     warned.add(key);
-    console.error(`⚠ Redacted likely secrets from what is sent to the model (${key}). They are still in your changes — don't commit them.`);
+    console.error(
+      `⚠ Redacted likely secrets from what is sent to the model (${key}). They are still in your changes — don't commit them.`
+    );
   }
   return { prompt: text, findings };
 }

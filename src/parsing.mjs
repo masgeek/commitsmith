@@ -24,7 +24,8 @@ export function parseModelJson(raw) {
 export function formatCommitMessage(parsed, breakingDetectionEnabled = true, rules = {}) {
   const allowedTypes = rules.allowedTypes ?? [];
   let type = ALLOWED_TYPES.has(parsed.type) ? parsed.type : 'chore';
-  if (allowedTypes.length > 0 && !allowedTypes.includes(type)) type = allowedTypes.includes('chore') ? 'chore' : allowedTypes[0];
+  if (allowedTypes.length > 0 && !allowedTypes.includes(type))
+    type = allowedTypes.includes('chore') ? 'chore' : allowedTypes[0];
   let scope = typeof parsed.scope === 'string' ? parsed.scope.trim().replace(/[()]/g, '') : '';
   if ((rules.scopes ?? []).length > 0 && !rules.scopes.includes(scope.toLowerCase())) scope = '';
   const subjectRaw = typeof parsed.subject === 'string' ? parsed.subject.trim() : '';
@@ -126,7 +127,11 @@ export function formatCommitsForPrompt(commits) {
 
 const cleanList = (value, max) =>
   (Array.isArray(value) ? value : [])
-    .map((v) => String(v).trim().replace(/^[-*•]\s+/, ''))
+    .map((v) =>
+      String(v)
+        .trim()
+        .replace(/^[-*•]\s+/, '')
+    )
     .filter(Boolean)
     .slice(0, max);
 

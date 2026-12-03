@@ -7,6 +7,15 @@ test('extractPathFromFileDiff reads the "b/" path from a diff header', () => {
   assert.equal(extractPathFromFileDiff(diff), 'src/new.mjs');
 });
 
+test('extractPathFromFileDiff decodes quoted headers (non-ASCII, tab, quote)', () => {
+  const header = (p) => `diff --git "a/${p}" "b/${p}"\n--- "a/${p}"\n+++ "b/${p}"\n`;
+  assert.equal(extractPathFromFileDiff(header('docs/\\303\\251.md')), 'docs/é.md');
+  assert.equal(extractPathFromFileDiff(header('a\\tb.md')), 'a\tb.md');
+  assert.equal(extractPathFromFileDiff(header('say \\"hi\\".md')), 'say "hi".md');
+  // a rename where only one side needed quoting
+  assert.equal(extractPathFromFileDiff('diff --git a/old.md "b/\\303\\251.md"\n'), 'é.md');
+});
+
 test('extractPathFromFileDiff returns null when there is no diff header', () => {
   assert.equal(extractPathFromFileDiff('not a diff'), null);
 });
@@ -99,7 +108,10 @@ test('release-notes git helpers: tags, commits and filtered diff', () => {
     assert.equal(getBaseTag('HEAD'), 'v1');
 
     const commits = getReleaseCommits('v1', 'HEAD');
-    assert.deepEqual(commits.map((c) => c.subject), ['ci: add ci', 'test: add test', 'chore: lock', 'feat: add b']);
+    assert.deepEqual(
+      commits.map((c) => c.subject),
+      ['ci: add ci', 'test: add test', 'chore: lock', 'feat: add b']
+    );
 
     const diff = getReleaseNotesDiff('v1', 'HEAD');
     assert.match(diff, /b\.txt/);
@@ -177,7 +189,10 @@ test('changelog from real tags: unreleased first, then every tag newest to oldes
     process.chdir(dir);
 
     const tags = listVersionTags('HEAD');
-    assert.deepEqual(tags.map((t) => t.tag), ['v1.1.0', '1.0.0']);
+    assert.deepEqual(
+      tags.map((t) => t.tag),
+      ['v1.1.0', '1.0.0']
+    );
     assert.match(tags[0].date, /^\d{4}-\d{2}-\d{2}$/);
 
     const sections = buildChangelogSections({
@@ -185,7 +200,10 @@ test('changelog from real tags: unreleased first, then every tag newest to oldes
       commitsFor: (base, tag) => getCommitsDetailed(base, tag ?? 'HEAD'),
       today: '2026-11-26',
     });
-    assert.deepEqual(sections.map((s) => s.version), [null, '1.1.0', '1.0.0']);
+    assert.deepEqual(
+      sections.map((s) => s.version),
+      [null, '1.1.0', '1.0.0']
+    );
     assert.match(sections[0].markdown, /^## \[Unreleased\]/);
     assert.match(sections[0].markdown, /third/);
     assert.doesNotMatch(sections[0].markdown, /fourth/); // chore hidden by default
@@ -200,11 +218,18 @@ test('changelog from real tags: unreleased first, then every tag newest to oldes
       commitsFor: (base, tag) => getCommitsDetailed(base, tag ?? 'HEAD'),
       today: '2026-11-26',
     });
-    assert.deepEqual(fromSections.map((s) => s.version), [null, '1.1.0']);
+    assert.deepEqual(
+      fromSections.map((s) => s.version),
+      [null, '1.1.0']
+    );
     assert.doesNotMatch(fromSections.map((s) => s.markdown).join('\n'), /first/);
 
     // with no tags at all, everything is unreleased
-    const none = buildChangelogSections({ tags: [], commitsFor: (base, tag) => getCommitsDetailed(base, tag ?? 'HEAD'), today: 'd' });
+    const none = buildChangelogSections({
+      tags: [],
+      commitsFor: (base, tag) => getCommitsDetailed(base, tag ?? 'HEAD'),
+      today: 'd',
+    });
     assert.equal(none.length, 1);
     assert.match(none[0].markdown, /first/);
   } finally {

@@ -70,7 +70,11 @@ export function rankCandidates(shas, allowed = null) {
  */
 function sharedBase() {
   const def = getDefaultBranch();
-  const remote = resolveCommit('@{upstream}') ? '@{upstream}' : def && resolveCommit(`origin/${def}`) ? `origin/${def}` : null;
+  const remote = resolveCommit('@{upstream}')
+    ? '@{upstream}'
+    : def && resolveCommit(`origin/${def}`)
+      ? `origin/${def}`
+      : null;
   const tag = getLastTag('HEAD');
   if (remote && tag) return isStrictAncestor(remote, tag) ? tag : remote;
   return remote || tag || null;
@@ -87,7 +91,10 @@ export async function runFixupMode() {
   if (!resolveCommit('HEAD')) die('There are no commits to fix up yet.');
 
   const ranges = parseHunkRanges(getStagedZeroContextDiff());
-  if (ranges.length === 0) die('The staged changes only add new files or lines with nothing before them — there is no earlier commit to attribute them to.');
+  if (ranges.length === 0)
+    die(
+      'The staged changes only add new files or lines with nothing before them — there is no earlier commit to attribute them to.'
+    );
 
   const shas = ranges.slice(0, MAX_RANGES).flatMap((r) => parseBlameShas(blameRange(r.file, r.start, r.count)));
   const own = listCommitsBrief(sharedBase());
@@ -107,13 +114,16 @@ export async function runFixupMode() {
   console.log('Staged changes touch lines from:\n');
   candidates.slice(0, 5).forEach((c, i) => {
     const pct = Math.round((c.lines / total) * 100);
-    console.log(`  ${i === 0 ? '→' : ' '} ${c.sha.slice(0, 7)}  ${subjects.get(c.sha)}  ${chalk.dim(`(${pct}% of touched lines)`)}`);
+    console.log(
+      `  ${i === 0 ? '→' : ' '} ${c.sha.slice(0, 7)}  ${subjects.get(c.sha)}  ${chalk.dim(`(${pct}% of touched lines)`)}`
+    );
   });
   console.log();
 
   let target = candidates[0];
   if (!autoYes) {
-    if (!isInteractive()) return console.log(`Suggested: git commit --fixup=${target.sha.slice(0, 7)}  (re-run with -y to do it)`);
+    if (!isInteractive())
+      return console.log(`Suggested: git commit --fixup=${target.sha.slice(0, 7)}  (re-run with -y to do it)`);
     const pick = await clack.select({
       message: 'Fix up which commit?',
       options: [
@@ -131,6 +141,10 @@ export async function runFixupMode() {
     autosquashFrom(target.sha);
     console.log(chalk.green(`\n✔ Folded into ${target.sha.slice(0, 7)}.`));
   } else {
-    console.log(chalk.dim(`\nFold it in later with: git rebase -i --autosquash ${target.sha.slice(0, 7)}^   (or re-run with --autosquash)`));
+    console.log(
+      chalk.dim(
+        `\nFold it in later with: git rebase -i --autosquash ${target.sha.slice(0, 7)}^   (or re-run with --autosquash)`
+      )
+    );
   }
 }
