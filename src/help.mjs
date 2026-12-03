@@ -133,13 +133,20 @@ export const TOPICS = {
     options: [
       ['--from <ref>', 'Analyze everything since this ref instead of your staged (else unstaged) changes.'],
       ['--branch <ref>', 'End of the range (default HEAD). Needs --from.'],
+      ['--breaking-include <ext|glob>', 'Only analyze matching files, e.g. .mjs,.ts or "src/**" (repeatable; default: all files).'],
+      ['--breaking-exclude <glob>', 'Skip matching files (repeatable; default: .github/**, docs, images, lockfiles…). Replaces the whole default list.'],
+    ],
+    notes: [
+      'Guided setup that detects folders and file types from your repo: commitsmith init breaking.',
+      'Exit codes: 0 none found · 1 breaking changes found · 2 part of the answer could not be parsed.',
+      'Filters also apply to the breaking pass on generated commit messages and to --check. Persist them as config keys breakingInclude / breakingExclude (arrays) or COMMITSMITH_BREAKING_INCLUDE / _EXCLUDE (comma lists). Include runs first, then exclude. ".ext" = extension, "*.md" = name anywhere, "docs/" = folder, "**" crosses folders.',
     ],
     examples: [
+      ['commitsmith --breaking --breaking-include .mjs,.ts', 'only look at JS/TS sources'],
       ['commitsmith --breaking', 'check staged changes'],
       ['commitsmith --breaking --from 1.0.0', 'would a release since 1.0.0 be breaking?'],
     ],
-    notes: ['Exit codes: 0 none found · 1 breaking changes found · 2 part of the answer could not be parsed.'],
-    see: ['check'],
+    see: ['init breaking', 'check'],
   },
 
   check: {
@@ -406,6 +413,19 @@ export const TOPICS = {
     see: ['init github', 'use', 'doctor', 'config'],
   },
 
+  'init breaking': {
+    group: 'Setup and diagnostics',
+    label: 'init breaking',
+    summary: 'choose which files breaking-change detection checks',
+    usage: ['commitsmith init breaking'],
+    description:
+      'Scans this repository, shows the code/contract file types and the test, docs and build folders it found, and lets you pick which extensions to analyze and which paths to skip. Saves breakingInclude / breakingExclude to the project .commitsmithrc.json or your global config. Skipped files still shape the commit message; they just cannot make it breaking.',
+    options: [],
+    examples: [['commitsmith init breaking', 'then: commitsmith --breaking']],
+    notes: ['A project config replaces your global one entirely, so make sure it also has a provider (commitsmith init).'],
+    see: ['breaking', 'init'],
+  },
+
   'init github': {
     group: 'Setup and diagnostics',
     label: 'init github',
@@ -505,6 +525,8 @@ const FLAG_TOPICS = {
   '--release-tags': 'release-tags',
   '--review': 'review',
   '--breaking': 'breaking',
+  '--breaking-include': 'breaking',
+  '--breaking-exclude': 'breaking',
   '--check': 'check',
   '--scan': 'scan',
   '--lint-message': 'lint-message',
@@ -561,7 +583,7 @@ export function resolveHelp(args) {
     const topic = normalizeTopic(words.join(' '));
     return topic ? { topic } : { unknown: words.join(' ') };
   }
-  if (args[0] === 'init') return { topic: args[1] === 'github' ? 'init github' : 'init' };
+  if (args[0] === 'init') return { topic: args[1] === 'github' ? 'init github' : args[1] === 'breaking' ? 'init breaking' : 'init' };
   if (['use', 'hook', 'doctor'].includes(args[0])) return { topic: args[0] };
   for (const a of args) if (Object.hasOwn(FLAG_TOPICS, a)) return { topic: FLAG_TOPICS[a] };
   return { topic: null };
