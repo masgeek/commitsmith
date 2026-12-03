@@ -1,0 +1,12 @@
+# Keep line endings as LF in the repo and in working copies, so Prettier's
+# endOfLine: lf check also passes on Windows checkouts.
+* text=auto eol=lf
+
+# Binary files
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.tgz binary
