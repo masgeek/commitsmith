@@ -5,6 +5,7 @@ import {
   versionRequested,
   initMode,
   initGithubMode,
+  initBreakingMode,
   useMode,
   dryRun,
   splitHunksMode,
@@ -44,6 +45,7 @@ import { isInteractive } from './tty.mjs';
 import { assertProviderReachable } from './providers/index.mjs';
 import { runInitMode } from './modes/init.mjs';
 import { runInitGithubMode } from './modes/init-github.mjs';
+import { runInitBreakingMode } from './modes/init-breaking.mjs';
 import { runUseMode } from './modes/use.mjs';
 import { runSplitHunksMode } from './modes/split-hunks.mjs';
 import { runGroupMode } from './modes/group.mjs';
@@ -94,6 +96,7 @@ function warnStrayFlags() {
 export async function run() {
   if (helpRequested || helpCommand) return printHelp(args);
   if (versionRequested) return printVersion();
+  if (initBreakingMode) return runInitBreakingMode();
   if (initGithubMode) return runInitGithubMode();
   if (initMode) return runInitMode();
   if (useMode) return runUseMode();
