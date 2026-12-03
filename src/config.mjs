@@ -3,6 +3,8 @@ import { cosmiconfig } from 'cosmiconfig';
 import { GLOBAL_CONFIG_PATH } from './global-config.mjs';
 import { normalizeRules } from './rules.mjs';
 import { die } from './die.mjs';
+import { normalizeList, DEFAULT_BREAKING_EXCLUDE } from './exclude.mjs';
+import { breakingIncludeFlags, breakingExcludeFlags } from './cli-args.mjs';
 import { getApiKeySecret } from './secrets.mjs';
 
 /** Parsed JSON object from a file, or {} when it is missing, unreadable, or not an object. */
@@ -116,6 +118,14 @@ export async function loadConfig() {
   const STYLE_EXAMPLES = Number.isInteger(styleNum) && styleNum >= 0 && styleNum <= 30 ? styleNum : 8;
   const INFER_SCOPE = pick('inferScope') !== false;
   const DIFF_WARNINGS = pick('diffWarnings') !== false;
+  // Which files breaking-change detection looks at. include (extensions/globs; empty = all files) then exclude
+  // (default .github/**). Precedence: --breaking-* flags > env var > config file > default.
+  const listFrom = (flags, env, key, fallback) =>
+    flags.length > 0 ? flags : normalizeList(process.env[env]) ?? normalizeList(pick(key)) ?? fallback;
+  const BREAKING_FILES = {
+    include: listFrom(breakingIncludeFlags, 'COMMITSMITH_BREAKING_INCLUDE', 'breakingInclude', []),
+    exclude: listFrom(breakingExcludeFlags, 'COMMITSMITH_BREAKING_EXCLUDE', 'breakingExclude', [...DEFAULT_BREAKING_EXCLUDE]),
+  };
 
   const GITHUB_BOT = {
     asDefault: /^(1|true|yes)$/i.test(String(process.env.COMMITSMITH_PR_AS_BOT ?? pick('prAsBot') ?? '')),
@@ -145,6 +155,7 @@ export async function loadConfig() {
     STYLE_EXAMPLES,
     INFER_SCOPE,
     DIFF_WARNINGS,
+    BREAKING_FILES,
   };
   return cached;
 }
