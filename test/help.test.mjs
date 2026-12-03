@@ -23,6 +23,26 @@ test('resolveHelp: help <topic>, <command> --help, --flag --help, and the overvi
   assert.deepEqual(resolveHelp(['-h', '--no-interactive']), { topic: null });
 });
 
+test('resolveHelp maps mode flags to the page that documents them', () => {
+  const cases = {
+    '--draft': 'pr',
+    '--base': 'pr',
+    '--as-bot': 'pr',
+    '--apply': 'bump',
+    '--unreleased': 'changelog',
+    '--release-version': 'changelog',
+    '--from': 'release-notes',
+    '--max-chars': 'release-notes',
+    '--since': 'standup',
+    '--fail-on': 'review',
+    '--pre-push': 'hook',
+    '--no-style': 'commit',
+  };
+  for (const [flag, topic] of Object.entries(cases)) {
+    assert.deepEqual(resolveHelp([flag, '--help']), { topic }, flag);
+  }
+});
+
 test('normalizeTopic accepts flags, aliases, underscores and spaces', () => {
   assert.equal(normalizeTopic('--Breaking'), 'breaking');
   assert.equal(normalizeTopic('release_notes'), 'release-notes');
