@@ -1085,9 +1085,9 @@ Versions are unprefixed (`1.0.0`, not `v1.0.0`) — `tag_prefix: ""` in
 `.github/workflows/bump-version.yml` enforces this when it tags.
 
 `.github/workflows/ci-check.yml` ("CI") runs on every push and PR (Node 22 &
-24): `pnpm install --frozen-lockfile`, `pnpm test` (syntax checks + unit tests),
-a `node commitsmith.mjs --help` smoke test, `package.json` validation,
-`pnpm audit --production`, and `pnpm pack`.
+24): `pnpm install --frozen-lockfile`, `pnpm format:check`, `pnpm test` (syntax
+checks + unit tests), a `node commitsmith.mjs --help` smoke test,
+`package.json` validation, `pnpm audit --production`, and `pnpm pack`.
 
 When CI succeeds on `main`, `.github/workflows/bump-version.yml` tags and releases with
 [`masgeek/github-tag-action`](https://github.com/masgeek/github-tag-action) (`@release`),
