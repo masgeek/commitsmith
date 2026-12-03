@@ -141,10 +141,31 @@ export function unquoteGitPath(quoted) {
  * characters, tabs or quotes). They differ for a rename. Null when there is no diff header.
  */
 export function extractPathsFromFileDiff(fileDiff) {
-  const match = fileDiff.match(/^diff --git ("(?:[^"\\]|\\.)*"|a\/.+?) ("b\/(?:[^"\\]|\\.)*"|b\/.+)$/m);
+  const header = fileDiff.match(/^diff --git (.+)$/m);
+  if (!header) return null;
+  const rest = header[1];
+  const unquote = (s) => (s.startsWith('"') ? unquoteGitPath(s) : s);
+
+  // Unquoted "a/P b/P" (no rename): both halves are the same path, so split at the exact middle. A lazy match
+  // would stop at a " b/" inside the file name ("docs/part b/guide.md").
+  const n = (rest.length - 5) / 2;
+  if (
+    Number.isInteger(n) &&
+    rest.startsWith('a/') &&
+    rest.slice(2 + n, 5 + n) === ' b/' &&
+    rest.slice(2, 2 + n) === rest.slice(5 + n)
+  ) {
+    const same = rest.slice(2, 2 + n);
+    return { oldPath: same, newPath: same };
+  }
+  // Renames and copies name both paths unambiguously in their own lines.
+  const from = fileDiff.match(/^(?:rename|copy) from (.+)$/m);
+  const to = fileDiff.match(/^(?:rename|copy) to (.+)$/m);
+  if (from && to) return { oldPath: unquote(from[1]), newPath: unquote(to[1]) };
+
+  const match = rest.match(/^("(?:[^"\\]|\\.)*"|a\/.+?) ("b\/(?:[^"\\]|\\.)*"|b\/.+)$/);
   if (!match) return null;
-  const plain = (token) => (token.startsWith('"') ? unquoteGitPath(token) : token).slice(2);
-  return { oldPath: plain(match[1]), newPath: plain(match[2]) };
+  return { oldPath: unquote(match[1]).slice(2), newPath: unquote(match[2]).slice(2) };
 }
 
 /** The "b/" (new) path of a file diff. */

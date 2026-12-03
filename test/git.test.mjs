@@ -246,3 +246,14 @@ test('extractPathsFromFileDiff returns both sides of a rename', async () => {
   });
   assert.equal(extractPathsFromFileDiff('nope'), null);
 });
+
+test('extractPathsFromFileDiff handles " b/" inside a file name and rename records', async () => {
+  const { extractPathsFromFileDiff } = await import('../src/git.mjs');
+  assert.deepEqual(extractPathsFromFileDiff('diff --git a/docs/part b/guide.md b/docs/part b/guide.md\n--- a/x\n'), {
+    oldPath: 'docs/part b/guide.md',
+    newPath: 'docs/part b/guide.md',
+  });
+  const rename =
+    'diff --git a/src/a b/x.ts b/docs/a b/x.ts\nsimilarity index 90%\nrename from src/a b/x.ts\nrename to docs/a b/x.ts\n';
+  assert.deepEqual(extractPathsFromFileDiff(rename), { oldPath: 'src/a b/x.ts', newPath: 'docs/a b/x.ts' });
+});
