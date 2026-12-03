@@ -15,6 +15,7 @@ import { parseBreakingResult, mergeBreakingResults, breakingFooter } from '../pa
 import { callModel } from '../providers/index.mjs';
 import { releaseNotesFromRef, releaseNotesBranch } from '../cli-args.mjs';
 import { die } from '../die.mjs';
+import { filterDiffByFiles } from '../exclude.mjs';
 
 /** Per-file analysis makes one model call per file; cap the cost and say so. */
 export const MAX_BREAKING_FILES = 30;
@@ -25,9 +26,20 @@ export const MAX_BREAKING_FILES = 30;
  * otherwise (nothing staged) the unstaged working-tree changes.
  * Returns { source, diff, maxDiff }.
  */
-export async function prepareBreakingInput({ flag = '--breaking', rangeDiff = getReleaseNotesDiff } = {}) {
-  const { MAX_DIFF } = await loadConfig();
+export async function prepareBreakingInput({ flag = '--breaking', rangeDiff = getReleaseNotesDiff, applyFilter = true } = {}) {
+  const { MAX_DIFF, BREAKING_FILES } = await loadConfig();
+  const input = await collectInput({ flag, rangeDiff, MAX_DIFF });
+  if (!applyFilter) return input;
+  const { diff, excluded } = filterDiffByFiles(input.diff, BREAKING_FILES);
+  if (excluded.length === 0) return input;
+  if (!diff.trim()) {
+    die(`Nothing to analyze: all ${excluded.length} changed file(s) are excluded from breaking-change detection (${excluded.slice(0, 3).join(', ')}${excluded.length > 3 ? ', …' : ''}).`);
+  }
+  console.error(chalk.dim(`Skipping ${excluded.length} file(s) excluded from breaking-change detection.`));
+  return { ...input, diff };
+}
 
+async function collectInput({ flag, rangeDiff, MAX_DIFF }) {
   if (releaseNotesFromRef) {
     const targetRef = releaseNotesBranch || 'HEAD';
     if (!resolveCommit(targetRef)) die(`--branch: "${targetRef}" is not a valid ref in this repo.`);
