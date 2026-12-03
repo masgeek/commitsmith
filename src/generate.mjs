@@ -23,6 +23,7 @@ import {
 } from './parsing.mjs';
 import { appendFooter, extractTicket, withTicketFooter } from './tickets.mjs';
 import { callModel } from './providers/index.mjs';
+import { filterDiffByFiles, filterPromptLine } from './exclude.mjs';
 import { die } from './die.mjs';
 
 let styleCache = null;
@@ -63,8 +64,9 @@ export async function inferScopeFor(files, rules = null) {
  * their paths point at.
  */
 export async function getEffectiveRules({ files = [] } = {}) {
-  const { RULES } = await loadConfig();
+  const { RULES, BREAKING_FILES } = await loadConfig();
   const rules = { ...RULES, gitmoji: RULES.gitmoji && !noGitmoji, styleExamples: await getStyleExamples() };
+  rules.breakingFilesLine = breakingDetectionEnabled ? filterPromptLine(BREAKING_FILES) : '';
   rules.scopeHint = await inferScopeFor(files, rules);
   return rules;
 }
@@ -100,11 +102,28 @@ export async function addTicketFooter(message) {
  */
 export async function addBreakingFooterIfNeeded(message, diff, label) {
   if (!breakingDetectionEnabled) return { message, breaking: false };
+
+  // Only the files allowed by breakingInclude / breakingExclude are reviewed (default: everything except .github/**).
+  // `diff` must be the FULL diff: filtering after truncation could mistake a cut-off diff for an excluded-only one.
+  const { BREAKING_FILES, MAX_DIFF } = await loadConfig();
+  const { diff: reviewDiff, excluded } = filterDiffByFiles(diff, BREAKING_FILES);
+  if (excluded.length > 0 && !reviewDiff.trim()) {
+    // Nothing analyzable changed, so the first pass's breaking verdict (💥 / "!" / footer) can't stand either.
+    return {
+      message: isBreakingMessage(message) ? retypeMessage(message, { breaking: false }) : message,
+      breaking: false,
+    };
+  }
   if (isBreakingMessage(message)) return { message, breaking: true };
 
   let review;
   try {
-    review = parseBreakingResult(await callModel(buildBreakingPrompt(diff), `breaking-change review: ${label}`.slice(0, 70)));
+    review = parseBreakingResult(
+      await callModel(
+        buildBreakingPrompt(truncateDiff(reviewDiff, MAX_DIFF)),
+        `breaking-change review: ${label}`.slice(0, 70)
+      )
+    );
   } catch (err) {
     console.warn(`Skipping the breaking-change review (${err.message}).`);
     return { message, breaking: false };
@@ -114,12 +133,17 @@ export async function addBreakingFooterIfNeeded(message, diff, label) {
   const reason = breakingReason(review.findings);
   const retyped = retypeMessage(message, { breaking: true, breakingReason: reason });
   // retypeMessage leaves headers it can't parse (e.g. a raw-text fallback) alone.
-  return { message: retyped === message ? appendFooter(message, `BREAKING CHANGE: ${reason}`) : retyped, breaking: true };
+  return {
+    message: retyped === message ? appendFooter(message, `BREAKING CHANGE: ${reason}`) : retyped,
+    breaking: true,
+  };
 }
 
 export async function generateMessageForDiffText(diffText, label, feedback = '') {
   const { MAX_DIFF } = await loadConfig();
-  const rules = await getEffectiveRules({ files: splitFileDiffs(diffText).map(extractPathFromFileDiff).filter(Boolean) });
+  const rules = await getEffectiveRules({
+    files: splitFileDiffs(diffText).map(extractPathFromFileDiff).filter(Boolean),
+  });
   const diff = truncateDiff(diffText, MAX_DIFF);
   console.log();
 
@@ -139,7 +163,7 @@ export async function generateMessageForDiffText(diffText, label, feedback = '')
     die('Model returned an empty or unparseable message. Try again or check COMMITSMITH_MODEL.');
   }
 
-  const reviewed = await addBreakingFooterIfNeeded(result.message, diff, label);
+  const reviewed = await addBreakingFooterIfNeeded(result.message, diffText, label);
   const message = await addTicketFooter(reviewed.message);
   const breaking = reviewed.breaking;
 

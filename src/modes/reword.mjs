@@ -60,21 +60,33 @@ export async function runRewordMode() {
   } else {
     const def = getDefaultBranch();
     if (!def) die('Could not determine the default branch. Pass --from <ref>.');
-    if (def === branch) die(`You are on "${def}". Switch to a feature branch, or pass --from <ref> to choose where the range starts.`);
+    if (def === branch)
+      die(`You are on "${def}". Switch to a feature branch, or pass --from <ref> to choose where the range starts.`);
     baseRef = resolveCommit(`origin/${def}`) ? `origin/${def}` : def;
   }
 
   const commits = getCommitsForRewrite(baseRef);
   if (commits.length === 0) return console.log(`No commits in ${baseRef}..HEAD.`);
-  if (!isLinearChain(commits)) die(`${baseRef}..HEAD contains merge commits (or is not a straight line). Rebase the branch first, or pick a narrower --from.`);
-  if (commits.length > MAX_REWORD) die(`${commits.length} commits is a lot to reword at once (limit ${MAX_REWORD}). Narrow the range with --from <ref>.`);
+  if (!isLinearChain(commits))
+    die(
+      `${baseRef}..HEAD contains merge commits (or is not a straight line). Rebase the branch first, or pick a narrower --from.`
+    );
+  if (commits.length > MAX_REWORD)
+    die(
+      `${commits.length} commits is a lot to reword at once (limit ${MAX_REWORD}). Narrow the range with --from <ref>.`
+    );
 
   const { RULES } = await loadConfig();
   const targets = selectRewordTargets(commits, RULES, rewordAll);
-  if (targets.length === 0) return console.log(chalk.green(`✅ All ${commits.length} commit message(s) in ${baseRef}..HEAD already follow the rules.`));
+  if (targets.length === 0)
+    return console.log(
+      chalk.green(`✅ All ${commits.length} commit message(s) in ${baseRef}..HEAD already follow the rules.`)
+    );
 
   const published = isCommitPublished(commits[0].sha);
-  console.log(`${targets.length} of ${commits.length} commit(s) in ${baseRef}..HEAD ${rewordAll ? 'will be reworded' : 'break the commit rules'}:\n`);
+  console.log(
+    `${targets.length} of ${commits.length} commit(s) in ${baseRef}..HEAD ${rewordAll ? 'will be reworded' : 'break the commit rules'}:\n`
+  );
 
   const messages = new Map();
   for (const c of targets) {
@@ -85,12 +97,17 @@ export async function runRewordMode() {
   }
 
   if (published) {
-    console.warn(chalk.yellow('\n⚠ Some of these commits are already on a remote branch; rewording them needs a force-push.'));
+    console.warn(
+      chalk.yellow('\n⚠ Some of these commits are already on a remote branch; rewording them needs a force-push.')
+    );
   }
 
   if (!autoYes) {
     if (!isInteractive()) return console.log('\nPreview only. Re-run with -y to rewrite these messages.');
-    const go = await clack.confirm({ message: `Rewrite ${targets.length} commit message(s)? Their hashes will change.`, initialValue: false });
+    const go = await clack.confirm({
+      message: `Rewrite ${targets.length} commit message(s)? Their hashes will change.`,
+      initialValue: false,
+    });
     if (clack.isCancel(go) || !go) return console.log('Aborted. Nothing changed.');
   }
   if (published && !hookForce) die('Those commits are already pushed; pass --force to rewrite them anyway.');

@@ -16,6 +16,8 @@ import { callModel } from '../providers/index.mjs';
 import { ALLOWED_TYPES, BREAKING_GITMOJI } from '../constants.mjs';
 import { releaseNotesFromRef, releaseNotesBranch } from '../cli-args.mjs';
 import { die } from '../die.mjs';
+import { filterDiffByFiles } from '../exclude.mjs';
+import { getEffectiveRules } from '../generate.mjs';
 
 /** Range scans make one model call per commit; cap the cost and say so. */
 export const MAX_RANGE_COMMITS = 50;
@@ -38,26 +40,37 @@ export function findCommitIssues(message, parsed) {
     );
   }
   if (!expectedBreaking && flagged) {
-    issues.push('The commit message flags a breaking change, but the model does not think this diff is breaking. Double check.');
+    issues.push(
+      'The commit message flags a breaking change, but the model does not think this diff is breaking. Double check.'
+    );
   }
 
   const expectedType = ALLOWED_TYPES.has(parsed.type) ? parsed.type : null;
   const header = parseCommitHeader(message.split('\n')[0]);
   if (expectedType && header && header.type !== expectedType) {
-    issues.push(`Model classifies this change as "${expectedType}", but the commit message uses type "${header.type}".`);
+    issues.push(
+      `Model classifies this change as "${expectedType}", but the commit message uses type "${header.type}".`
+    );
   }
   return issues;
 }
 
 async function classify(diff, label) {
+  // The model always sees the FULL diff (every change still counts for type and message). Files filtered by
+  // breakingInclude / breakingExclude only stop counting towards "breaking": the prompt says so, and when
+  // nothing analyzable changed the commit can't be expected to be breaking.
+  const { BREAKING_FILES } = await loadConfig();
+  const { diff: filtered, excluded } = filterDiffByFiles(diff, BREAKING_FILES);
+  const onlyExcluded = excluded.length > 0 && !filtered.trim();
   let raw;
   try {
-    raw = await callModel(buildPrompt(diff), label);
+    raw = await callModel(buildPrompt(diff, '', await getEffectiveRules()), label);
   } catch (err) {
     die(err.message);
   }
   const parsed = parseModelJson(raw);
   if (!parsed) die('Model returned an unparseable classification. Try again or check COMMITSMITH_MODEL.');
+  if (onlyExcluded) parsed.breaking = false;
   return parsed;
 }
 
@@ -111,7 +124,10 @@ export async function runCheckMode(range = null) {
   printMessage(message);
   console.log();
 
-  const issues = [...findCommitIssues(message, await classify(diff, 'classification for HEAD')), ...lintCommitMessage(message, RULES)];
+  const issues = [
+    ...findCommitIssues(message, await classify(diff, 'classification for HEAD')),
+    ...lintCommitMessage(message, RULES),
+  ];
   if (issues.length === 0) {
     console.log(chalk.green('✅ No issues found — message looks consistent with the diff.'));
     return;
@@ -126,7 +142,9 @@ async function runRangeCheck({ baseRef, targetRef, shas }) {
   console.log(`Checking ${selected.length} commit(s) in ${baseRef}..${targetRef} against their diffs...`);
   if (selected.length < shas.length) {
     console.log(
-      chalk.yellow(`(range has ${shas.length} commits; checking only the newest ${MAX_RANGE_COMMITS} — narrow --from to cover the rest)`)
+      chalk.yellow(
+        `(range has ${shas.length} commits; checking only the newest ${MAX_RANGE_COMMITS} — narrow --from to cover the rest)`
+      )
     );
   }
   console.log();
@@ -135,7 +153,10 @@ async function runRangeCheck({ baseRef, targetRef, shas }) {
   for (const sha of selected) {
     const message = getCommitMessage(sha);
     const subject = message.split('\n')[0];
-    const parsed = await classify(truncateDiff(getCommitDiff(sha), MAX_DIFF), `${sha.slice(0, 7)} ${subject}`.slice(0, 70));
+    const parsed = await classify(
+      truncateDiff(getCommitDiff(sha), MAX_DIFF),
+      `${sha.slice(0, 7)} ${subject}`.slice(0, 70)
+    );
     const issues = [...findCommitIssues(message, parsed), ...lintCommitMessage(message, RULES)];
     if (issues.length === 0) {
       console.log(chalk.green(`✅ ${sha.slice(0, 7)} ${subject}`));

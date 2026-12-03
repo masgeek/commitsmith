@@ -23,6 +23,26 @@ test('resolveHelp: help <topic>, <command> --help, --flag --help, and the overvi
   assert.deepEqual(resolveHelp(['-h', '--no-interactive']), { topic: null });
 });
 
+test('resolveHelp maps mode flags to the page that documents them', () => {
+  const cases = {
+    '--draft': 'pr',
+    '--base': 'pr',
+    '--as-bot': 'pr',
+    '--apply': 'bump',
+    '--unreleased': 'changelog',
+    '--release-version': 'changelog',
+    '--from': 'release-notes',
+    '--max-chars': 'release-notes',
+    '--since': 'standup',
+    '--fail-on': 'review',
+    '--pre-push': 'hook',
+    '--no-style': 'commit',
+  };
+  for (const [flag, topic] of Object.entries(cases)) {
+    assert.deepEqual(resolveHelp([flag, '--help']), { topic }, flag);
+  }
+});
+
 test('normalizeTopic accepts flags, aliases, underscores and spaces', () => {
   assert.equal(normalizeTopic('--Breaking'), 'breaking');
   assert.equal(normalizeTopic('release_notes'), 'release-notes');
@@ -50,7 +70,11 @@ test('every topic is complete, grouped, cross-linked correctly, and rendered in 
     assert.ok(page.includes(t.usage[0]), `${key}: page misses its usage line`);
     for (const [flag] of t.options) assert.ok(page.includes(flag.split(' ')[0]), `${key}: page misses ${flag}`);
   }
-  for (const g of GROUPS) assert.ok(Object.values(TOPICS).some((t) => t.group === g), `empty group ${g}`);
+  for (const g of GROUPS)
+    assert.ok(
+      Object.values(TOPICS).some((t) => t.group === g),
+      `empty group ${g}`
+    );
 });
 
 test('the overview is short: one line per command, details only on the per-command pages', () => {

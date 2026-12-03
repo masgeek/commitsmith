@@ -83,7 +83,8 @@ export async function runReleaseTagsMode() {
   const token = await resolveGhToken();
 
   const tags = listVersionTags(target);
-  if (tags.length === 0) return console.log('No version tags found — create one first (commitsmith --bump --tag --push).');
+  if (tags.length === 0)
+    return console.log('No version tags found — create one first (commitsmith --bump --tag --push).');
 
   let released;
   try {
@@ -96,7 +97,9 @@ export async function runReleaseTagsMode() {
   const plan = planReleases(tags, released, rewordAll);
   const unpushed = plan.filter((p) => !onRemote.has(p.tag));
   const todo = plan.filter((p) => onRemote.has(p.tag));
-  unpushed.forEach((p) => console.warn(chalk.yellow(`⚠ ${p.tag} is not on origin yet — push it first (git push origin ${p.tag}).`)));
+  unpushed.forEach((p) =>
+    console.warn(chalk.yellow(`⚠ ${p.tag} is not on origin yet — push it first (git push origin ${p.tag}).`))
+  );
 
   if (todo.length === 0) {
     if (plan.length === 0) {
@@ -111,7 +114,9 @@ export async function runReleaseTagsMode() {
   }
 
   console.log(`Releases to create${prDraft ? ' (as drafts)' : ''}:\n`);
-  todo.forEach((p) => console.log(`  ${p.tag}${p.latest ? '  (latest)' : ''}${semver.prerelease(p.version) ? '  (pre-release)' : ''}`));
+  todo.forEach((p) =>
+    console.log(`  ${p.tag}${p.latest ? '  (latest)' : ''}${semver.prerelease(p.version) ? '  (pre-release)' : ''}`)
+  );
   console.log();
 
   if (!autoYes) {

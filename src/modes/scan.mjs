@@ -30,7 +30,9 @@ export function runScanMode() {
     const where = f.line > 0 ? `${f.file}:${f.line}` : f.file;
     console.error(`  ${where}  ${f.type}${f.sample ? `  ${f.sample}` : ''}`);
   }
-  console.error('\nRemove them (and rotate any real credential) before committing. Bypass once with `git commit --no-verify`.');
+  console.error(
+    '\nRemove them (and rotate any real credential) before committing. Bypass once with `git commit --no-verify`.'
+  );
   process.exitCode = 1;
 }
 
@@ -63,8 +65,11 @@ export async function runLintCommitsMode() {
     console.error(chalk.yellow(`✖ ${c.sha.slice(0, 7)}  ${c.subject}`));
     issues.forEach((i) => console.error(`    - ${i}`));
   }
-  if (failed === 0) return console.log(chalk.green(`✅ ${commits.length} commit message(s) in ${base}..${target} follow the rules.`));
-  console.error(`\n${failed} of ${commits.length} commit message(s) break the rules. Fix them with \`commitsmith --reword\`.`);
+  if (failed === 0)
+    return console.log(chalk.green(`✅ ${commits.length} commit message(s) in ${base}..${target} follow the rules.`));
+  console.error(
+    `\n${failed} of ${commits.length} commit message(s) break the rules. Fix them with \`commitsmith --reword\`.`
+  );
   process.exitCode = 1;
 }
 

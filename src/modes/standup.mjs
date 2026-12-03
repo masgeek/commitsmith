@@ -31,7 +31,8 @@ export async function runStandupMode() {
   const { MAX_DIFF } = await loadConfig();
   const since = standupSince || defaultSince();
   const author = resolveAuthor(standupAuthor, getUserEmail());
-  if (!author && !standupAuthor) die('No git user.email configured, so "you" is unknown. Pass --author <name> or --author all.');
+  if (!author && !standupAuthor)
+    die('No git user.email configured, so "you" is unknown. Pass --author <name> or --author all.');
 
   const commits = getCommitsSince({ since, author, allBranches: standupAllBranches });
   const wip = getWorkingTreeChanges().map((c) => c.file);
@@ -39,7 +40,11 @@ export async function runStandupMode() {
     return console.error(`No commits${author ? ` by ${author}` : ''} since ${since}, and nothing uncommitted.`);
   }
 
-  console.error(chalk.dim(`Stand-up: ${commits.length} commit(s) since ${since}${author ? ` by ${author}` : ''}${wip.length > 0 ? `, ${wip.length} uncommitted file(s)` : ''}\n`));
+  console.error(
+    chalk.dim(
+      `Stand-up: ${commits.length} commit(s) since ${since}${author ? ` by ${author}` : ''}${wip.length > 0 ? `, ${wip.length} uncommitted file(s)` : ''}\n`
+    )
+  );
 
   let raw;
   try {
@@ -60,5 +65,6 @@ export async function runStandupMode() {
 
   const text = formatStandup(standup);
   console.log(text);
-  if (releaseNotesCopy) console.error(copyToClipboard(text) ? '\nCopied to clipboard.' : '\nCould not copy: no clipboard tool found.');
+  if (releaseNotesCopy)
+    console.error(copyToClipboard(text) ? '\nCopied to clipboard.' : '\nCould not copy: no clipboard tool found.');
 }

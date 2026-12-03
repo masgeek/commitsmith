@@ -22,12 +22,16 @@ import { die } from '../die.mjs';
 export async function runAmendMode() {
   if (!resolveCommit('HEAD')) die('There are no commits to amend yet.');
   if (getStagedFiles().length > 0) {
-    die('You have staged changes; amending would fold them into HEAD. Commit or unstage them first — --amend only rewrites the message.');
+    die(
+      'You have staged changes; amending would fold them into HEAD. Commit or unstage them first — --amend only rewrites the message.'
+    );
   }
 
   const published = isCommitPublished('HEAD');
   if (published && autoYes && !hookForce) {
-    die('HEAD is already on a remote branch, so amending rewrites published history (and needs a force-push). Pass --force with -y to do it anyway.');
+    die(
+      'HEAD is already on a remote branch, so amending rewrites published history (and needs a force-push). Pass --force with -y to do it anyway.'
+    );
   }
 
   console.log(chalk.dim('Current message:'));

@@ -179,9 +179,7 @@ export function buildTranslationPrompt(notes, language) {
 }
 
 export function buildGroupingPrompt(fileEntries, rules = null) {
-  const filesBlock = fileEntries
-    .map(({ path, diff }) => `### FILE: ${path}\n${diff}`)
-    .join('\n\n');
+  const filesBlock = fileEntries.map(({ path, diff }) => `### FILE: ${path}\n${diff}`).join('\n\n');
 
   return [
     'You group a set of staged file diffs into logical commits. Respond with ONLY a JSON object, nothing else — no markdown fences, no commentary.',

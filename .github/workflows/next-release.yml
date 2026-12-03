@@ -57,8 +57,8 @@ jobs:
           assignee: ${{ github.actor }}
           target_branch: main
           label: bot-release
-          old_string: "**Write you description here**"
-          body: "${{ github.event.workflow_run.head_commit.message }}"
-          new_string: "${{ github.event.workflow_run.head_commit.message }}"
+          old_string: '**Write you description here**'
+          body: '${{ github.event.workflow_run.head_commit.message }}'
+          new_string: '${{ github.event.workflow_run.head_commit.message }}'
           get_diff: false
           create_missing_labels: true
