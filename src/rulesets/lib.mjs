@@ -6,18 +6,48 @@ const execFileAsync = promisify(execFile);
 
 export const DEFAULT_BOT_APP_ID = 1328520;
 
+// Per-owner token source. With a GitHub App each installation has its own token; with none set, gh uses the
+// user's own login. Tokens only ever travel in the child process environment (GH_TOKEN), never argv or logs.
+let tokenFor = () => null;
+let repoLister = null;
+export function setAuthProvider({ token, listRepos } = {}) {
+  tokenFor = token || (() => null);
+  repoLister = listRepos || null;
+}
+
+/** "owner" from a repos/<owner>/... API path argument, or null. */
+export const ownerOfArgs = (args) => {
+  for (const a of args) {
+    const m = /^\/?repos\/([^/?]+)\//.exec(String(a));
+    if (m) return m[1];
+  }
+  return null;
+};
+
+const envFor = (owner) => {
+  const t = tokenFor(owner);
+  return t ? { ...process.env, GH_TOKEN: t, GITHUB_TOKEN: t } : process.env;
+};
+
 export const gh = (...args) =>
   execFileSync('gh', args, {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
     maxBuffer: 64 * 1024 * 1024,
+    env: envFor(ownerOfArgs(args)),
   });
 export const ghJson = (...args) => JSON.parse(gh(...args));
 
-export async function ghJsonAsync(...args) {
-  const { stdout } = await execFileAsync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+/** Like ghJsonAsync, but runs as the given owner's token (needed for GraphQL, whose path names no owner). */
+export async function ghJsonAsyncFor(owner, ...args) {
+  const { stdout } = await execFileAsync('gh', args, {
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+    env: envFor(owner),
+  });
   return JSON.parse(stdout);
 }
+export const ghJsonAsync = (...args) => ghJsonAsyncFor(ownerOfArgs(args), ...args);
 
 // Run fn over items with at most `limit` in flight; results keep input order.
 export async function pool(items, limit, fn) {
@@ -39,32 +69,13 @@ export function ghInput(path, method, body) {
       encoding: 'utf8',
       input: JSON.stringify(body),
       stdio: ['pipe', 'pipe', 'pipe'],
+      env: envFor(ownerOfArgs([path])),
     })
   );
 }
 
 export function currentRepo() {
   return gh('repo', 'view', '--json', 'nameWithOwner', '--jq', '.nameWithOwner').trim();
-}
-
-// All repos the user can administer. owner: optional login/org to restrict to.
-export function listRepos({ owner, includeArchived = false } = {}) {
-  const raw = owner
-    ? gh('api', '--paginate', `users/${owner}/repos?per_page=100`)
-    : gh('api', '--paginate', 'user/repos?per_page=100&affiliation=owner,organization_member');
-  // --paginate concatenates JSON arrays: "][" between pages.
-  const repos = JSON.parse(`[${raw.replace(/^\[|\]\s*$/g, '').replace(/\]\s*\[/g, ',')}]`);
-  return repos
-    .filter((r) => includeArchived || !r.archived)
-    .filter((r) => !owner || r.owner.login === owner || r.permissions?.admin)
-    .map((r) => ({
-      full_name: r.full_name,
-      default_branch: r.default_branch,
-      archived: r.archived ? 1 : 0,
-      fork: r.fork ? 1 : 0,
-      admin: r.permissions?.admin ? 1 : 0,
-      private: r.private ? 1 : 0,
-    }));
 }
 
 // Glob patterns over "owner/name": * matches within a segment, "org/*" excludes a whole org, a bare "name" matches any owner.
@@ -74,19 +85,50 @@ const globRe = (p) => {
 };
 export const matchesAny = (name, patterns = []) => patterns.some((p) => globRe(p).test(name));
 
-export function filterRepos(repos, { include = [], exclude = [], skipForks = false } = {}) {
+/**
+ * "6m" (months), "30d", "2w", "1y" or an ISO date -> the Date that far back from now; null for empty input.
+ * Throws a readable Error for anything else.
+ */
+export function parseSince(input, now = new Date()) {
+  const s = String(input ?? '').trim();
+  if (!s) return null;
+  const m = /^(\d+)\s*(d|w|m|mo|y)$/i.exec(s);
+  if (m) {
+    const n = Number(m[1]);
+    const d = new Date(now);
+    const unit = m[2].toLowerCase();
+    if (unit === 'd') d.setDate(d.getDate() - n);
+    else if (unit === 'w') d.setDate(d.getDate() - 7 * n);
+    else if (unit === 'y') d.setFullYear(d.getFullYear() - n);
+    else d.setMonth(d.getMonth() - n);
+    return d;
+  }
+  const d = new Date(s);
+  if (/^\d{4}-\d{2}-\d{2}/.test(s) && !Number.isNaN(d.getTime())) return d;
+  throw new Error(`Bad --since "${s}": use 6m, 30d, 2w, 1y or a date like 2026-06-01.`);
+}
+
+export function filterRepos(
+  repos,
+  { include = [], exclude = [], skipForks = false, pushedAfter = null, visibility = 'all' } = {}
+) {
   return repos.filter(
     (r) =>
       (!include.length || matchesAny(r.full_name, include)) &&
       !matchesAny(r.full_name, exclude) &&
-      !(skipForks && r.fork)
+      !(skipForks && r.fork) &&
+      (visibility === 'all' || (visibility === 'public') === !r.private) &&
+      (!pushedAfter || (r.pushed_at && Date.parse(r.pushed_at) >= pushedAfter.getTime()))
   );
 }
 
 // Repos you can see (owned or via org membership) through GraphQL, which has its own quota separate from REST.
 export async function listReposAsync({ owner, includeArchived = false } = {}) {
+  if (repoLister) {
+    return (await repoLister({ owner })).filter((r) => includeArchived || !r.archived);
+  }
   const q =
-    'query($c: String) { viewer { repositories(first: 100, after: $c, affiliations: [OWNER, ORGANIZATION_MEMBER], ownerAffiliations: [OWNER, ORGANIZATION_MEMBER]) { nodes { nameWithOwner isArchived isFork isPrivate viewerPermission defaultBranchRef { name } } pageInfo { hasNextPage endCursor } } } }';
+    'query($c: String) { viewer { repositories(first: 100, after: $c, affiliations: [OWNER, ORGANIZATION_MEMBER], ownerAffiliations: [OWNER, ORGANIZATION_MEMBER]) { nodes { nameWithOwner isArchived isFork isPrivate pushedAt viewerPermission defaultBranchRef { name } } pageInfo { hasNextPage endCursor } } } }';
   const all = [];
   let cursor = null;
   for (;;) {
@@ -107,6 +149,7 @@ export async function listReposAsync({ owner, includeArchived = false } = {}) {
       fork: r.isFork ? 1 : 0,
       admin: r.viewerPermission === 'ADMIN' ? 1 : 0,
       private: r.isPrivate ? 1 : 0,
+      pushed_at: r.pushedAt || null,
     }));
 }
 
@@ -134,6 +177,8 @@ const REF = (b) =>
 // One GraphQL query for many repos: which of develop/main exist and the checks seen on their last 3 commits.
 // Returns Map(full_name -> { develop: [{name, app}] | null, main: ... }); null means the branch is missing.
 export async function fetchChecksBatch(fullNames) {
+  if (new Set(fullNames.map((n) => n.split('/')[0].toLowerCase())).size > 1)
+    throw new Error('fetchChecksBatch takes repos of one owner (one token per owner)');
   const q = fullNames
     .map((n, i) => {
       const [o, r] = n.split('/');
@@ -143,7 +188,7 @@ export async function fetchChecksBatch(fullNames) {
     .join('\n');
   let data;
   try {
-    data = (await ghJsonAsync('api', 'graphql', '-f', `query={ ${q} }`)).data;
+    data = (await ghJsonAsyncFor(fullNames[0].split('/')[0], 'api', 'graphql', '-f', `query={ ${q} }`)).data;
   } catch (e) {
     // gh exits non-zero when GraphQL reports partial errors (e.g. one inaccessible repo); keep the data.
     if (isRateLimit(e)) throw e;
@@ -321,6 +366,35 @@ function normalize(rs) {
 
 function refsOf(rs) {
   return rs.conditions?.ref_name?.include || [];
+}
+
+export const OUR_RULESETS = ['protect-develop', 'protect-main', 'protect-tags'];
+
+/** Our rulesets as they exist on GitHub: [{ name, id, enforcement, checks: [context...] }]. Read-only. */
+export function readOurRulesets(repo) {
+  const out = [];
+  for (const e of ghJson('api', `repos/${repo}/rulesets`)) {
+    if (!OUR_RULESETS.includes(e.name)) continue;
+    const live = ghJson('api', `repos/${repo}/rulesets/${e.id}`);
+    const rule = (live.rules || []).find((r) => r.type === 'required_status_checks');
+    out.push({
+      name: e.name,
+      id: e.id,
+      enforcement: live.enforcement,
+      checks: (rule?.parameters?.required_status_checks || []).map((c) => c.context),
+    });
+  }
+  return out;
+}
+
+/** { develop: [checks], main: [checks], tags: boolean } from readOurRulesets(). */
+export function summarizeLive(rows) {
+  const by = Object.fromEntries(rows.map((r) => [r.name, r]));
+  return {
+    develop: by['protect-develop']?.checks ?? null,
+    main: by['protect-main']?.checks ?? null,
+    tags: Boolean(by['protect-tags']),
+  };
 }
 
 // Plan what applying `rulesets` would do. Same-name rulesets are updated; other rulesets that cover

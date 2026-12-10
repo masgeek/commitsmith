@@ -1070,10 +1070,11 @@ src/
   modes/
     single.mjs, split.mjs, group.mjs, split-hunks.mjs, check.mjs,
     release-notes.mjs, init.mjs, use.mjs, interactive-stage.mjs   one per CLI mode (plus the staging prompt)
+  rulesets/
+    cli.mjs                  `commitsmith rulesets` (sync, bulk, ui, exclude, profile)
+    lib.mjs, db.mjs, ui.mjs  gh/GraphQL access + plan/apply, node:sqlite cache, local web UI
 scripts/
   check-syntax.mjs          node --check over the entry point and every src/**/*.mjs file
-  gen-rulesets.mjs          maintainer tool: generate/apply GitHub rulesets (CLI + local web UI)
-  rulesets/                 lib (gh access, builders, plan/apply), db (node:sqlite cache), ui (local server)
 test/
   git.test.mjs, parsing.test.mjs   unit tests for pure diff/hunk and model-output parsing
 ```
@@ -1116,22 +1117,31 @@ the commit message>` targeting `main`.
 
 The CI commands, exit codes and ready-made workflows are documented in [docs/ci.md](docs/ci.md).
 
-### Branch and tag protection rulesets
+A manual alternative is `pnpm version patch` (or `minor`/`major`) followed by
+`git push --follow-tags`, but the automated path above is the normal one.
 
-`scripts/gen-rulesets.mjs` generates GitHub rulesets from the check names a repo actually reports, so it works
-for any language or workflow naming. It is a maintainer tool (not shipped in the npm package) and needs the
-authenticated `gh` CLI with admin rights on the target repos.
+> First-ever publish only: npm's Trusted Publisher config must point at an
+> _existing_ package, so the very first release has to be published
+> manually with a token before Trusted Publishing can be configured on
+> npmjs.com for this package.
+
+---
+
+## Branch and tag protection (`commitsmith rulesets`)
+
+A global install (`npm i -g @masgeek/commitsmith`) includes `commitsmith rulesets`, which generates GitHub rulesets from the check names a repo actually reports, so it works for any language or workflow naming. It uses only the official GitHub API, works from any directory when you name the repo, and **acts as your GitHub App bot by default** (the one `commitsmith init github` sets up): each installation has its own rate limit, separate from your personal one. With no App configured it falls back to your `gh` login (`--as-user` forces that, `--as-bot` requires the bot).
 
 ```bash
-node scripts/gen-rulesets.mjs [owner/repo]   # interactive, one repo (default: current repo)
-node scripts/gen-rulesets.mjs sync           # cache your admin repos, branches and check names
-node scripts/gen-rulesets.mjs bulk           # pick repos + a profile, review the plan, apply
-node scripts/gen-rulesets.mjs ui             # local web UI on 127.0.0.1:4817
-node scripts/gen-rulesets.mjs profile --name node-ci --checks "check (22),check (24)"
+commitsmith rulesets auth           # check the App (installations, permissions) and gh login; offers to fix them
+commitsmith rulesets [owner/repo]   # interactive, one repo (default: current repo)
+commitsmith rulesets sync           # cache your admin repos, branches and check names
+commitsmith rulesets bulk           # pick repos + a profile, review the plan, apply
+commitsmith rulesets ui             # local web UI on 127.0.0.1:4817
+commitsmith rulesets profile --name node-ci --checks "check (22),check (24)"
 ```
 
-- Shortcuts in this repo: `pnpm rulesets`, `pnpm rulesets:sync`, `pnpm rulesets:bulk`, `pnpm rulesets:ui`
-  (pass flags after `--`, e.g. `pnpm rulesets -- --apply`).
+- The App needs repository permissions Administration: write, Checks: read and Metadata: read (Commit statuses: read is optional) and must be installed on each owner you manage. `rulesets auth` shows the installations, flags missing permissions, links to the install and permissions pages, and offers to run `commitsmith init github` or `gh auth login` when something is not set up. Tokens stay in memory and reach `gh` only through `GH_TOKEN` in the child environment. `COMMITSMITH_GH_TOKEN` (a bot account token) also works.
+- `--ai` (and the UI's "Suggest with AI" button) asks your configured model which checks are worth requiring. It reads the repo's workflow files and the check names GitHub reported, and prefers deterministic build/test/lint checks that run on pull requests over release, deploy, post-merge or review-bot jobs. It can only choose names GitHub actually reported, so it cannot require a check that never runs. It also lists the tag or release workflows and says whether tags need protection (status checks cannot be required on tags; the bot bypass keeps release automation working). Suggestions are the picker defaults, and with `--yes` they are applied as is. Workflow files and check names are sent to your model provider, through the secret guard; use a local Ollama to keep them on your machine. Reading workflow files needs the App's Contents: read permission; without it the model works from check names alone.
 - Produces `protect-develop`, `protect-main` (no deletion or force push; PR required with 1 approval, resolved
   conversations and merge commits only; chosen status checks, up to date) and `protect-tags` (tags immutable).
   Bypass: the bot app (`--bot-app-id`, default 1328520) always, repo Admins on pull requests only
@@ -1141,23 +1151,19 @@ node scripts/gen-rulesets.mjs profile --name node-ci --checks "check (22),check 
 - `sync` uses only the official GitHub API through `gh`: one GraphQL query lists your repos and another fetches 20 repos at a time (branches plus check names), so 300 repos cost roughly 20 requests against the separate GraphQL quota instead of thousands of REST calls. It stops cleanly and prints the reset time if a limit is hit. `--max-age <minutes>` skips recently synced repos, `--force` overrides, `--concurrency` sets parallel batches (default 3). The UI sync skips repos fresher than 10 minutes.
 - `sync --repos active` (default) caches only non-archived repos and drops archived ones from the cache;
   `--repos all` includes archived repos. The UI has the same Active/All selector next to Sync, plus a Show: active/all/archived view filter (the CLI equivalent is `bulk --repos active|all|archived`).
+- `sync --since 6m` (also `30d`, `2w`, `1y` or a date like `2026-06-01`) keeps only repos with a push in that window (GitHub's last-push time, any branch, so PR-only or issue-only activity does not count). Cached repos that fall outside it are dropped. The UI has a matching "Pushed in …" selector.
+- `sync` caches **public repos only** by default, because rulesets on private repositories need a paid GitHub plan (Pro, Team or Enterprise; organizations depend on the organization's plan). `--visibility all` or `private` changes that, and the UI has a Public/Private selector. A public-only sync also drops private repos from the cache.
 - Filter repos with `sync --exclude "org/*,repo" --include "me/*" --skip-forks`, or save permanent exclusions
   with `exclude add "org/*"` (`exclude rm`, `exclude` to list). Patterns are globs over `owner/name`; a bare
   name matches any owner. Excluded repos are dropped from the cache. The UI has the same exclusion list, and
-  each repo links to its GitHub page and rulesets page.
+  each repo links to its GitHub page and rulesets page. Opening a repo pre-ticks the checks that are already applied (from the local database at once, then verified against GitHub), `View rulesets` opens a dialog with every ruleset on the repo (applies-to refs, each rule in plain language, bypass actors, raw JSON), and each plan row has a `Details` button that shows what Apply would set. The CLI shows the currently applied checks as the picker default, and `--yes` without `--checks` keeps them.
 - Everything is a dry run until `--apply`. The plan shows POST/PUT/NOOP per ruleset; differently named rulesets
   covering the same refs are reported and left alone (the UI can replace one on request).
-- The cache is a SQLite file at `~/.config/commitsmith-rulesets/rulesets.db` (`--db` or `RULESETS_DB` to
+- The cache is a SQLite file at `rulesets.db` in the commitsmith config directory (the same place as `state.json`) (`--db` or `RULESETS_DB` to
   change). The UI binds to localhost only and requires a per-run token.
 - JSON is written to `.github/rulesets/` (`--out`) so it can also be imported through the GitHub UI.
 
-A manual alternative is `pnpm version patch` (or `minor`/`major`) followed by
-`git push --follow-tags`, but the automated path above is the normal one.
-
-> First-ever publish only: npm's Trusted Publisher config must point at an
-> _existing_ package, so the very first release has to be published
-> manually with a token before Trusted Publishing can be configured on
-> npmjs.com for this package.
+See `commitsmith help rulesets` for every option.
 
 ---
 

@@ -538,6 +538,92 @@ export const TOPICS = {
     see: ['init', 'doctor'],
   },
 
+  rulesets: {
+    group: 'Setup and diagnostics',
+    label: 'rulesets',
+    summary: 'generate and apply GitHub branch and tag protection rulesets',
+    usage: [
+      'commitsmith rulesets [owner/repo]',
+      'commitsmith rulesets auth | sync | bulk | ui | exclude | profile [options]',
+    ],
+    description:
+      'Builds protect-develop, protect-main and protect-tags rulesets from the check names a repository actually reports, so it works for any language or workflow naming. Branches get no deletion or force push, a pull request with 1 approval, resolved conversations, merge commits only and your chosen status checks; tags become immutable. Everything is a dry run until --apply, and rulesets under other names that cover the same refs are reported, never changed. Acts as your GitHub App bot by default (its own rate limit per installation; set it up with `commitsmith rulesets auth`), falling back to your gh login, and uses only the official GitHub API; needs Administration access on the repositories. Works outside a git repository when you name one.',
+    options: [
+      [
+        'auth',
+        'Check the GitHub App (installations and permissions) and gh login, and offer to run the App setup wizard or gh auth login.',
+      ],
+      [
+        'sync',
+        'Cache your admin repos, their branches and check names (batched GraphQL: a few requests for hundreds of repos).',
+      ],
+      ['bulk', 'Pick several cached repos and a saved profile, review the plan, then apply.'],
+      ['ui', 'Local web UI (127.0.0.1 only, per-run token): repo list, check picker, plan and apply.'],
+      ['exclude [add|rm <pattern>]', 'List, add or remove permanent exclusions such as "some-org/*" or "repo".'],
+      ['profile [--name n --checks "a,b"]', 'List or save reusable sets of required checks.'],
+      [
+        '--as-user  --as-bot',
+        'Act as your own gh login, or require the bot (App or COMMITSMITH_GH_TOKEN). Default: the bot, falling back to gh login when none is configured.',
+      ],
+      [
+        '--ai',
+        'Ask your configured model which checks to require on develop and main (it reads the workflow files and the check names GitHub reported, and may only pick reported names) and whether tags need protection. Suggestions become the picker defaults; with --yes they are used as is. The UI has a Suggest with AI button. Workflow files and check names go to your model provider (a local Ollama keeps them local).',
+      ],
+      [
+        '--apply',
+        'Push the rulesets to GitHub (PUT if one with that name exists, otherwise POST). Without it, only a plan is shown.',
+      ],
+      [
+        '--yes',
+        'Skip the confirmation. With no --checks or --ai, keeps the checks currently applied (none if the ruleset is new).',
+      ],
+      ['--checks "a,b"', 'Required status checks for every branch, skipping the picker.'],
+      ['--branches develop,main', 'Branches to protect (missing ones are skipped).'],
+      ['--no-tags', 'Do not create protect-tags.'],
+      ['--out <dir>', 'Where to write the JSON (default .github/rulesets).'],
+      [
+        '--repos active|all|archived',
+        'sync: active (default) or all repos including archived; bulk: which cached repos to list.',
+      ],
+      ['--owner <login>', 'sync: only this user or organization.'],
+      ['--exclude a,org/*  --include x/*', 'sync: glob filters over owner/name; a bare name matches any owner.'],
+      ['--skip-forks', 'sync: ignore forks.'],
+      [
+        '--visibility public|private|all',
+        'sync: which repos to cache. Default public, because rulesets on private repos need a paid GitHub plan (Pro, Team or Enterprise).',
+      ],
+      [
+        '--since <6m|30d|2w|1y|date>',
+        'sync: only repos with a push since then (any branch); older cached repos are dropped.',
+      ],
+      ['--max-age <min>  --force', 'sync: skip repos synced recently, or override that.'],
+      ['--concurrency <n>', 'sync: batches in flight (default 3).'],
+      [
+        '--bot-app-id <id>  --no-admin-bypass',
+        'Bypass actors: the bot app (default 1328520) always; repo Admins on pull requests unless disabled.',
+      ],
+      [
+        '--port <n>  --db <path>',
+        'ui port (default 4817); cache file (default in the commitsmith config directory, or RULESETS_DB).',
+      ],
+    ],
+    examples: [
+      ['commitsmith rulesets auth', 'check the bot and gh login, and fix what is missing'],
+      ['commitsmith rulesets owner/repo --ai', 'let the model propose the required checks'],
+      ['commitsmith rulesets', 'interactive, for the repo in the current directory'],
+      ['commitsmith rulesets sync --repos active', 'cache every active repo you administer'],
+      ['commitsmith rulesets sync --since 6m', 'only repos pushed to in the last 6 months'],
+      ['commitsmith rulesets bulk --apply', 'pick repos and a profile, then apply'],
+      ['commitsmith rulesets ui', 'manage everything in the browser'],
+      ['commitsmith rulesets exclude add "old-org/*"', 'never touch that organization'],
+    ],
+    notes: [
+      'The cache is a SQLite file (node:sqlite), available on the Node versions commitsmith already requires.',
+      'The bot needs Administration: write, Checks: read and Metadata: read (Commit statuses: read is optional) and must be installed on each owner. GraphQL and REST have separate hourly quotas per identity. If a limit is hit, sync stops and prints the reset time; re-run with --max-age to continue.',
+    ],
+    see: ['doctor', 'pr'],
+  },
+
   doctor: {
     group: 'Setup and diagnostics',
     label: 'doctor',
@@ -667,6 +753,9 @@ const ALIASES = {
   'split-hunks': 'commit',
   commit: 'commit',
   hooks: 'hook',
+  ruleset: 'rulesets',
+  protect: 'rulesets',
+  protection: 'rulesets',
   lint: 'lint-message',
   'stand-up': 'standup',
   releasenotes: 'release-notes',
@@ -709,7 +798,7 @@ export function resolveHelp(args) {
   }
   if (args[0] === 'init')
     return { topic: args[1] === 'github' ? 'init github' : args[1] === 'breaking' ? 'init breaking' : 'init' };
-  if (['use', 'hook', 'doctor'].includes(args[0])) return { topic: args[0] };
+  if (['use', 'hook', 'doctor', 'rulesets'].includes(args[0])) return { topic: args[0] };
   for (const a of args) if (Object.hasOwn(FLAG_TOPICS, a)) return { topic: FLAG_TOPICS[a] };
   return { topic: null };
 }

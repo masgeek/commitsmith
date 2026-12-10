@@ -1,0 +1,422 @@
+// GitHub ruleset generator: interactive CLI + local web UI, backed by a local SQLite cache.
+//
+//   commitsmith rulesets [repo]        interactive, one repo (default: current repo)
+//   commitsmith rulesets sync          cache all your admin repos, branches and check names
+//                                               (--exclude a,org/*  --include x/*  --skip-forks  --concurrency 3 (batches), --max-age <minutes> to skip fresh repos, --force)
+//   commitsmith rulesets bulk          pick several repos + a profile, plan, then apply
+//   commitsmith rulesets ui            local web UI (127.0.0.1 only)
+//   commitsmith rulesets auth          check/fix the GitHub App (default identity) and gh login
+//   commitsmith rulesets exclude       list/add/rm saved exclusions (exclude add "org/*")
+//   commitsmith rulesets profile       list/save profiles (--name n --checks "a,b")
+//
+// Common flags: --owner <login>  --repos active|all (default active; all includes archived)  --branches develop,main  --out <dir>
+//   --as-user (use your gh login instead of the GitHub App)  --as-bot (require the bot)
+//   --visibility public|private|all (sync; default public: rulesets on private repos need a paid plan)
+//   --since 6m|30d|2w|1y|2026-06-01 (sync: only repos pushed to since then)
+//   --ai (let the configured model suggest checks for develop/main and review tags; with --yes, use its picks)
+//   --checks "a,b" (skip prompts)  --no-tags  --apply  --yes  --port <n>  --db <path>
+// Everything is a dry run unless --apply is given. Rulesets with other names that overlap
+// are reported and never modified from the CLI.
+
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { loadConfig } from '../config.mjs';
+import { isInteractive } from '../tty.mjs';
+import { OPTIONAL_PERMISSIONS, REQUIRED_PERMISSIONS, missingPermissions, setupAuth } from './auth.mjs';
+import * as lib from './lib.mjs';
+import { suggestChecks } from './suggest.mjs';
+
+// db.mjs (node:sqlite) and ui.mjs load lazily so other commands never touch them.
+let openDb;
+let syncAll;
+let startUi;
+let auth = null;
+
+let cmd;
+let rest;
+const flag = (n) => rest.includes(`--${n}`);
+const opt = (n, d) => {
+  const i = rest.indexOf(`--${n}`);
+  return i >= 0 && rest[i + 1] && !rest[i + 1].startsWith('--') ? rest[i + 1] : d;
+};
+const positional = () =>
+  rest.find(
+    (a, i) =>
+      !a.startsWith('--') && !(rest[i - 1]?.startsWith('--') && !/^--(no-|include|apply|yes|admin)/.test(rest[i - 1]))
+  );
+
+let rl;
+let lines;
+async function ask(q, def = '') {
+  process.stdout.write(`${q}${def ? ` [${def}]` : ''}: `);
+  const { value, done } = await lines.next();
+  return (done ? '' : value.trim()) || def;
+}
+const confirm = async (q, def = false) => {
+  const a = (await ask(`${q} (${def ? 'Y/n' : 'y/N'})`)).toLowerCase();
+  return a ? a.startsWith('y') : def;
+};
+const csv = (s) =>
+  (s || '')
+    .split(/[,;]/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+
+// "1,3-5", "a" (all), "n" (none), or free names. Returns chosen items from `items` or raw names.
+function pickFrom(ans, items, keyOf = (x) => x) {
+  if (/^n(one)?$/i.test(ans) || !ans) return [];
+  if (/^a(ll)?$/i.test(ans)) return items.map(keyOf);
+  if (/^[\d,\s-]+$/.test(ans)) {
+    const out = new Set();
+    for (const part of ans.split(',')) {
+      const [a, b] = part.split('-').map((x) => Number.parseInt(x, 10));
+      for (let i = a; i <= (b || a); i++) if (items[i - 1] !== undefined) out.add(keyOf(items[i - 1]));
+    }
+    return [...out];
+  }
+  return csv(ans);
+}
+
+let aiReady = null;
+/** AI suggestion for a repo ({develop, main, tags}) or null when AI is off/unavailable. checksByBranch: { develop: [{name, app}] }. */
+async function getSuggestion(repo, checksByBranch) {
+  if (!flag('ai')) return null;
+  if (aiReady === null) {
+    const probe = await (await import('../providers/index.mjs')).probeProvider();
+    aiReady = probe.ok;
+    if (!probe.ok) console.log(`  AI unavailable: ${probe.message}`);
+  }
+  if (!aiReady) return null;
+  try {
+    const s = await suggestChecks({ repo, checks: checksByBranch });
+    if (!s) console.log('  AI returned no usable suggestion.');
+    return s;
+  } catch (e) {
+    console.log(`  AI suggestion failed: ${e.message}`);
+    return null;
+  }
+}
+
+/** Whether to create protect-tags: --no-tags wins; otherwise the AI's view (with a confirmation when it disagrees). */
+async function wantTags(suggestion) {
+  if (flag('no-tags')) return false;
+  const t = suggestion?.tags;
+  if (!t) return true;
+  if (t.workflows.length)
+    console.log(`  Tag/release workflows: ${t.workflows.join(', ')} (the bot bypass keeps them working)`);
+  if (t.note) console.log(`  AI on tags: ${t.note}`);
+  if (t.protect) return true;
+  return !flag('yes') && (await confirm('  AI says tags need no protection. Create protect-tags anyway?', false));
+}
+
+/** Current live state of our rulesets for a repo ({develop, main, tags}); also recorded in the local DB. */
+function readLive(repo, db) {
+  try {
+    const rows = lib.readOurRulesets(repo);
+    db?.replaceApplied(repo, rows);
+    return lib.summarizeLive(rows);
+  } catch (e) {
+    console.log(`  (could not read current rulesets: ${String(e.stderr || e.message).split('\n')[0]})`);
+    return { develop: null, main: null, tags: false };
+  }
+}
+
+async function chooseChecks(branch, found, hint, current = null) {
+  if (hint && flag('yes') && !opt('checks')) {
+    console.log(`  AI: ${hint.require.join(', ') || 'no required checks'}${hint.reason ? ` — ${hint.reason}` : ''}`);
+    if (hint.dropped?.length) console.log(`  (ignored by guardrails: ${hint.dropped.join(', ')})`);
+    return hint.require;
+  }
+  if (flag('yes') && !opt('checks')) return current ?? [];
+  if (found.length) {
+    console.log(`  Checks seen on recent ${branch} commits:`);
+    found.forEach((c, i) => console.log(`    ${i + 1}) ${c.name}  (${c.app})`));
+  } else console.log(`  No check runs found for ${branch}.`);
+  if (hint) {
+    console.log(`  AI suggests: ${hint.require.join(', ') || 'none'}${hint.reason ? ` — ${hint.reason}` : ''}`);
+    if (hint.dropped?.length) console.log(`  (ignored by guardrails: ${hint.dropped.join(', ')})`);
+  }
+  if (current) console.log(`  Currently required: ${current.join(', ') || 'none'}`);
+  const aiDefault = (hint ? hint.require : (current ?? []))
+    .map((n) => found.findIndex((c) => c.name === n) + 1)
+    .filter(Boolean)
+    .join(',');
+  return pickFrom(
+    await ask(
+      `  Required checks for ${branch}: numbers (1,3-4), a=all, n=none, or names separated by ";"`,
+      aiDefault || 'n'
+    ),
+    found,
+    (c) => c.name
+  );
+}
+
+function writeFiles(dir, rulesets) {
+  mkdirSync(dir, { recursive: true });
+  for (const r of rulesets) writeFileSync(join(dir, `${r.name}.json`), `${JSON.stringify(r, null, 2)}\n`);
+}
+
+function printPlan(repo, p) {
+  for (const x of p.plan) console.log(`  ${x.action.padEnd(5)} ${x.name}${x.id ? ` (id ${x.id})` : ''}`);
+  if (p.skipped?.length) console.log(`  skipped (branch missing): ${p.skipped.join(', ')}`);
+  for (const o of p.overlaps)
+    console.log(`  note: existing "${o.name}" (id ${o.id}) also covers ${o.refs.join(', ')}; left untouched`);
+}
+
+async function runRepo(repo, branchChecks, db, outDir, tags = !flag('no-tags')) {
+  const info = db?.repo(repo);
+  const defaultBranch = info?.default_branch || lib.ghJson('api', `repos/${repo}`, '--jq', '{d: .default_branch}').d;
+  const { rulesets, skipped } = lib.buildRulesets({
+    branchChecks,
+    tags,
+    bypass: lib.bypassActors({
+      botAppId: Number.parseInt(opt('bot-app-id', String(lib.DEFAULT_BOT_APP_ID)), 10),
+      adminBypass: !flag('no-admin-bypass'),
+    }),
+    existingBranches: lib.listBranches(repo),
+  });
+  if (outDir) {
+    writeFiles(outDir, rulesets);
+    console.log(`  wrote ${rulesets.map((r) => r.name).join(', ')} to ${outDir}`);
+  }
+  const p = { ...lib.planRulesets(repo, rulesets, defaultBranch), skipped };
+  printPlan(repo, p);
+  return p;
+}
+
+async function applyIfAsked(repo, p, db) {
+  if (!flag('apply')) return console.log('  dry run (use --apply to push)');
+  if (!flag('yes') && !(await confirm(`  Apply to ${repo}?`))) return console.log('  not applied');
+  for (const r of lib.applyPlan(repo, p)) console.log(`  ${r.name}: ${r.result}`);
+  if (db) {
+    db.replaceApplied(repo, lib.readOurRulesets(repo));
+  }
+}
+
+function ghLoggedIn() {
+  try {
+    execFileSync('gh', ['auth', 'status'], { stdio: 'pipe' });
+    return true;
+  } catch (e) {
+    // A rate-limited user is still logged in; gh just cannot confirm it.
+    if (/rate limit/i.test(String(e.stderr || e.stdout))) return true;
+    if (e.code === 'ENOENT') console.log('  ✖ The GitHub CLI (gh) is not installed: https://cli.github.com');
+    return false;
+  }
+}
+
+/** `commitsmith rulesets auth`: show who we would act as, check the GitHub App, and offer to fix what is missing. */
+async function authWorkflow() {
+  const { GITHUB_BOT: bot } = await loadConfig();
+  const interactive = isInteractive() && !flag('yes');
+  let usable = false;
+  console.log('Authentication for commitsmith rulesets (the bot is used by default; --as-user uses your gh login)\n');
+
+  if (bot.token) {
+    console.log('✔ COMMITSMITH_GH_TOKEN is set and is used for every repository.');
+    usable = true;
+  } else if (bot.appId && bot.keyPath) {
+    try {
+      const a = await setupAuth({ mode: 'bot', bot });
+      console.log(`✔ ${a.label}`);
+      usable = a.installations.length > 0;
+      for (const i of a.installations) {
+        const miss = missingPermissions(i.permissions);
+        const optional = missingPermissions(i.permissions, OPTIONAL_PERMISSIONS);
+        console.log(
+          `  ${miss.length ? '⚠' : '✔'} ${i.account} (${i.selection} repositories)${miss.length ? ` missing: ${miss.join(', ')}` : ''}${optional.length ? ` (optional: ${optional.join(', ')})` : ''}`
+        );
+        if (miss.length) usable = false;
+      }
+      if (!a.installations.length)
+        console.log(`  ⚠ Not installed anywhere yet: https://github.com/apps/${a.app.slug}/installations/new`);
+      console.log(
+        `\n  Needs repository permissions: ${Object.entries({ ...REQUIRED_PERMISSIONS, ...OPTIONAL_PERMISSIONS })
+          .map(([k, v]) => `${k}: ${v}`)
+          .join(
+            ', '
+          )}\n  Permissions: https://github.com/settings/apps/${a.app.slug}/permissions\n  Add repositories: https://github.com/apps/${a.app.slug}/installations/new`
+      );
+    } catch (e) {
+      console.log(`✖ ${e.message}`);
+    }
+  } else {
+    console.log('✖ No GitHub App configured.');
+    if (interactive && (await confirm('Run the GitHub App setup wizard now (commitsmith init github)?', true))) {
+      await (await import('../modes/init-github.mjs')).runInitGithubMode();
+      console.log('\nRun `commitsmith rulesets auth` again to verify the installation and permissions.');
+      return;
+    }
+    console.log('  Set one up with: commitsmith init github');
+  }
+
+  console.log('');
+  let ghOk = ghLoggedIn();
+  if (ghOk) console.log('✔ gh is logged in (used with --as-user, and as the fallback when no App is configured).');
+  else {
+    console.log('⚠ gh is not logged in.');
+    if (interactive && (await confirm('Run `gh auth login` now?', !usable))) {
+      spawnSync('gh', ['auth', 'login'], { stdio: 'inherit' });
+      ghOk = ghLoggedIn();
+    }
+  }
+  if (!usable && !ghOk) {
+    console.log('\nNothing usable yet: configure the GitHub App or log in with gh.');
+    process.exitCode = 1;
+  } else if (!usable) {
+    console.log('\nThe bot is not ready; --as-user (or the automatic fallback) will use your gh login.');
+  }
+}
+
+async function main() {
+  if (cmd === 'auth') return authWorkflow();
+  const { GITHUB_BOT } = await loadConfig();
+  auth = await setupAuth({ mode: flag('as-user') ? 'user' : flag('as-bot') ? 'bot' : 'auto', bot: GITHUB_BOT });
+  console.log(`Acting as: ${auth.label}`);
+  if (auth.kind === 'app' && !auth.installations.length)
+    console.log('  (the App has no installations; see: commitsmith rulesets auth)');
+  const db = openDb(opt('db'));
+  try {
+    if (cmd === 'sync') {
+      const r = await syncAll(db, lib, {
+        owner: opt('owner'),
+        includeArchived: opt('repos') === 'all' || flag('include-archived'),
+        include: csv(opt('include')),
+        exclude: csv(opt('exclude')),
+        skipForks: flag('skip-forks'),
+        visibility: ['public', 'private', 'all'].includes(opt('visibility')) ? opt('visibility') : 'public',
+        since: lib.parseSince(opt('since')),
+        concurrency: Number.parseInt(opt('concurrency', '3'), 10),
+        maxAgeMin: Number.parseInt(opt('max-age', '0'), 10),
+        force: flag('force'),
+        log: (m) => console.log(m),
+      });
+      if (r.rateLimited) {
+        console.log('Stopped: GitHub rate limit reached. ' + JSON.stringify(await lib.rateLimit()));
+        console.log('Re-run with --max-age to continue; already-synced repos are skipped.');
+      }
+      if (r.failed.length) console.log('Failed: ' + r.failed.join(', '));
+      return console.log(
+        `Synced ${r.synced}/${r.total} repos${r.inactive ? ` (${r.inactive} older than --since, skipped)` : ''} (${r.skipped} fresh, skipped) into ${db.path}`
+      );
+    }
+
+    if (cmd === 'exclude') {
+      const [action, pattern] = rest;
+      if (action === 'add' && pattern) {
+        db.addExclude(pattern);
+        const gone = db.purgeExcluded(lib.matchesAny);
+        if (gone.length) console.log('Removed from cache: ' + gone.join(', '));
+      } else if (action === 'rm' && pattern) db.removeExclude(pattern);
+      else if (action) return console.log('Usage: exclude [add|rm <pattern>]   e.g. exclude add "some-org/*"');
+      console.log(db.excludes().join('\n') || '(no exclusions)');
+      return;
+    }
+
+    if (cmd === 'profile') {
+      if (opt('name') && opt('checks')) db.saveProfile(opt('name'), csv(opt('checks')));
+      for (const p of db.profiles()) console.log(`${p.name}: ${p.checks.join(', ')}`);
+      return;
+    }
+
+    if (cmd === 'ui') {
+      const { url } = startUi(db, { port: Number.parseInt(opt('port', '4817'), 10), auth });
+      console.log(`Ruleset UI: ${url}\n(local only; Ctrl+C to stop)`);
+      return await new Promise(() => {});
+    }
+
+    if (cmd === 'bulk') {
+      const view = opt('repos', 'active'); // active | all | archived
+      const all = db.repos().filter((r) => view === 'all' || (view === 'archived') === !!r.archived);
+      if (!all.length) return console.log('No cached repos. Run: commitsmith rulesets sync');
+      const filter = (await ask('Filter repos (substring, blank = all)')).toLowerCase();
+      const list = all.filter((r) => r.full_name.toLowerCase().includes(filter));
+      list.forEach((r, i) =>
+        console.log(
+          `  ${i + 1}) ${r.full_name}  [${r.branches.filter((b) => ['develop', 'main'].includes(b)).join(',') || 'no develop/main'}]`
+        )
+      );
+      const chosen = pickFrom(await ask('Repos: numbers (1,3-5), a=all, n=none'), list, (r) => r.full_name);
+      if (!chosen.length) return console.log('Nothing selected.');
+      const profiles = db.profiles();
+      let profile = null;
+      if (profiles.length) {
+        profiles.forEach((p, i) => console.log(`  ${i + 1}) profile ${p.name}: ${p.checks.join(', ')}`));
+        const pn = await ask('Profile number (blank = choose checks per repo)');
+        profile = profiles[Number.parseInt(pn, 10) - 1] || null;
+      }
+      for (const repo of chosen) {
+        await auth.ensureFresh();
+        console.log(`\n${repo}`);
+        const info = db.repo(repo);
+        const branchChecks = {};
+        const present = ['develop', 'main'].filter((x) => info.branches.includes(x));
+        const live = readLive(repo, db);
+        const suggestion = profile
+          ? null
+          : await getSuggestion(repo, Object.fromEntries(present.map((b) => [b, db.checks(repo, b)])));
+        for (const b of present) {
+          const found = db.checks(repo, b);
+          branchChecks[b] = profile
+            ? profile.checks.filter((c) => found.some((f) => f.name === c))
+            : await chooseChecks(b, found, suggestion?.[b], live[b]);
+          console.log(`  ${b}: ${branchChecks[b].join(', ') || 'no required checks'}`);
+        }
+        const p = await runRepo(repo, branchChecks, db, null, await wantTags(suggestion));
+        await applyIfAsked(repo, p, db);
+      }
+      return;
+    }
+
+    // Default: single repo.
+    const repo = opt('repo') || positional() || lib.currentRepo();
+    console.log(`Repo: ${repo}`);
+    const existing = lib.listBranches(repo);
+    let branches = csv(opt('branches'));
+    if (!branches.length)
+      branches = csv(
+        await ask(
+          `Branches to protect. Existing: ${existing.join(', ')}`,
+          ['develop', 'main'].filter((b) => existing.includes(b)).join(',')
+        )
+      );
+    const fixed = opt('checks') ? csv(opt('checks')) : null;
+    const branchChecks = {};
+    const target = branches.filter((x) => existing.includes(x));
+    const discovered = Object.fromEntries(target.map((b) => [b, lib.discoverChecks(repo, b)]));
+    const live = readLive(repo, db);
+    const suggestion = fixed ? null : await getSuggestion(repo, discovered);
+    for (const b of target) {
+      console.log(`\n${b}:`);
+      branchChecks[b] = fixed ?? (await chooseChecks(b, discovered[b], suggestion?.[b], live[b]));
+      console.log(`  -> ${branchChecks[b].join(', ') || 'no required status checks'}`);
+    }
+    const missing = branches.filter((b) => !existing.includes(b));
+    if (missing.length) console.log(`Skipping missing branches: ${missing.join(', ')}`);
+    console.log('');
+    const p = await runRepo(repo, branchChecks, db, opt('out', '.github/rulesets'), await wantTags(suggestion));
+    await applyIfAsked(repo, p, db);
+  } finally {
+    db.close();
+  }
+}
+
+/** Entry point for `commitsmith rulesets …`; argv is everything after the word "rulesets". */
+export async function runRulesetsMode(argv) {
+  cmd = ['sync', 'bulk', 'ui', 'profile', 'exclude', 'auth'].includes(argv[0]) ? argv[0] : null;
+  rest = cmd ? argv.slice(1) : argv;
+  ({ openDb, syncAll } = await import('./db.mjs'));
+  ({ startUi } = await import('./ui.mjs'));
+  rl = createInterface({ input: process.stdin });
+  lines = rl[Symbol.asyncIterator]();
+  try {
+    await main();
+  } catch (e) {
+    console.error(e.stderr?.toString() || e.message);
+    process.exitCode = 1;
+  } finally {
+    rl.close();
+  }
+}

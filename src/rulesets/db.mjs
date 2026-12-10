@@ -1,11 +1,11 @@
 // Local SQLite store (node:sqlite) caching repos, discovered checks, profiles and applied rulesets.
 import { mkdirSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { GLOBAL_CONFIG_DIR } from '../global-config.mjs';
 
 export function defaultDbPath() {
-  return process.env.RULESETS_DB || join(homedir(), '.config', 'commitsmith-rulesets', 'rulesets.db');
+  return process.env.RULESETS_DB || join(GLOBAL_CONFIG_DIR, 'rulesets.db');
 }
 
 export function openDb(path = defaultDbPath()) {
@@ -26,6 +26,12 @@ export function openDb(path = defaultDbPath()) {
       repo TEXT, name TEXT, ruleset_id INTEGER, applied_at TEXT, PRIMARY KEY (repo, name)
     );
   `);
+  // Older databases lack the per-ruleset check list.
+  try {
+    db.exec('ALTER TABLE applied ADD COLUMN checks TEXT');
+  } catch {
+    /* column exists */
+  }
   const now = () => new Date().toISOString();
   return {
     path,
@@ -98,13 +104,22 @@ export function openDb(path = defaultDbPath()) {
       for (const r of gone) this.removeRepo(r.full_name);
       return gone.map((r) => r.full_name);
     },
+    // Replace what we know is applied on a repo with the live state: [{ name, id, checks }].
+    replaceApplied(repo, rows) {
+      db.prepare('DELETE FROM applied WHERE repo=?').run(repo);
+      const ins = db.prepare('INSERT INTO applied (repo, name, ruleset_id, applied_at, checks) VALUES (?,?,?,?,?)');
+      for (const r of rows) ins.run(repo, r.name, r.id ?? null, now(), JSON.stringify(r.checks ?? []));
+    },
     markApplied(repo, name, id) {
       db.prepare(
         `INSERT INTO applied VALUES (?,?,?,?) ON CONFLICT(repo,name) DO UPDATE SET ruleset_id=excluded.ruleset_id, applied_at=excluded.applied_at`
       ).run(repo, name, id ?? null, now());
     },
     applied(repo) {
-      return db.prepare('SELECT name, ruleset_id, applied_at FROM applied WHERE repo=?').all(repo);
+      return db
+        .prepare('SELECT name, ruleset_id, applied_at, checks FROM applied WHERE repo=?')
+        .all(repo)
+        .map((r) => ({ ...r, checks: JSON.parse(r.checks || '[]') }));
     },
   };
 }
@@ -120,6 +135,8 @@ export async function syncAll(
     include = [],
     exclude = [],
     skipForks = false,
+    since = null,
+    visibility = 'public',
     concurrency = 3,
     batchSize = 20,
     maxAgeMin = 0,
@@ -129,22 +146,34 @@ export async function syncAll(
 ) {
   const cutoff = Date.now() - maxAgeMin * 60000;
   const cached = new Map(db.repos().map((r) => [r.full_name, r.synced_at]));
-  const repos = lib
+  const listed = lib
     .filterRepos(await lib.listReposAsync({ owner, includeArchived }), {
       include,
       exclude: [...exclude, ...db.excludes()],
       skipForks,
+      visibility,
     })
     .filter((r) => r.admin);
+  // --since: only repos pushed to since that date; cached ones that fell out of the window are dropped.
+  const repos = since ? lib.filterRepos(listed, { pushedAfter: since }) : listed;
+  if (since) for (const r of listed) if (!repos.includes(r)) db.removeRepo(r.full_name);
   db.purgeExcluded(lib.matchesAny);
   // Active-only sync drops previously cached archived repos so the views stay consistent.
+  // Free plans can only use rulesets on public repos, so a public-only sync also drops cached private ones.
+  if (visibility === 'public') for (const r of db.repos().filter((x) => x.private)) db.removeRepo(r.full_name);
   if (!includeArchived) for (const r of db.repos().filter((x) => x.archived)) db.removeRepo(r.full_name);
   const todo = repos.filter((r) => force || !maxAgeMin || !(Date.parse(cached.get(r.full_name)) > cutoff));
   let done = 0;
   const failed = [];
   let rateLimited = null;
   const batches = [];
-  for (let k = 0; k < todo.length; k += batchSize) batches.push(todo.slice(k, k + batchSize));
+  const byOwner = new Map();
+  for (const r of todo) {
+    const o = r.full_name.split('/')[0].toLowerCase();
+    byOwner.set(o, [...(byOwner.get(o) || []), r]);
+  }
+  for (const group of byOwner.values())
+    for (let k = 0; k < group.length; k += batchSize) batches.push(group.slice(k, k + batchSize));
   await lib.pool(batches, concurrency, async (batch) => {
     if (rateLimited) return;
     try {
@@ -171,6 +200,7 @@ export async function syncAll(
   });
   return {
     total: repos.length,
+    inactive: listed.length - repos.length,
     synced: done - failed.length,
     skipped: repos.length - todo.length,
     failed,

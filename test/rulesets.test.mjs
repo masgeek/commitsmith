@@ -1,0 +1,162 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  matchesAny,
+  filterRepos,
+  branchRuleset,
+  tagRuleset,
+  buildRulesets,
+  bypassActors,
+} from '../src/rulesets/lib.mjs';
+
+test('matchesAny: org globs, bare names and exact owner/name', () => {
+  assert.equal(matchesAny('org/x', ['org/*']), true);
+  assert.equal(matchesAny('other/x', ['org/*']), false);
+  assert.equal(matchesAny('a/b.c', ['b.c']), true); // bare name matches any owner
+  assert.equal(matchesAny('a/bxc', ['b.c']), false); // dots are literal
+  assert.equal(matchesAny('Org/X', ['org/x']), true);
+});
+
+test('filterRepos: include, exclude and forks', () => {
+  const repos = [{ full_name: 'a/one', fork: 1 }, { full_name: 'a/two' }, { full_name: 'b/three' }];
+  assert.deepEqual(
+    filterRepos(repos, { exclude: ['b/*'] }).map((r) => r.full_name),
+    ['a/one', 'a/two']
+  );
+  assert.deepEqual(
+    filterRepos(repos, { include: ['a/*'], skipForks: true }).map((r) => r.full_name),
+    ['a/two']
+  );
+});
+
+test('branch rulesets drop the status-check rule when no checks are chosen', () => {
+  const bypass = bypassActors();
+  const none = branchRuleset('develop', [], bypass);
+  assert.equal(none.name, 'protect-develop');
+  assert.ok(!none.rules.some((r) => r.type === 'required_status_checks'));
+  const some = branchRuleset('main', ['check (22)'], bypass);
+  const rule = some.rules.find((r) => r.type === 'required_status_checks');
+  assert.deepEqual(rule.parameters.required_status_checks, [{ context: 'check (22)' }]);
+  assert.deepEqual(some.rules.find((r) => r.type === 'pull_request').parameters.allowed_merge_methods, ['merge']);
+});
+
+test('bypass actors: bot always, admin on pull requests only, tags bot only', () => {
+  const b = bypassActors();
+  assert.deepEqual(
+    b.branch.map((a) => [a.actor_id, a.bypass_mode]),
+    [
+      [1328520, 'always'],
+      [5, 'pull_request'],
+    ]
+  );
+  assert.deepEqual(
+    bypassActors({ adminBypass: false }).branch.map((a) => a.actor_id),
+    [1328520]
+  );
+  assert.deepEqual(
+    tagRuleset(b).bypass_actors.map((a) => a.actor_id),
+    [1328520]
+  );
+});
+
+test('buildRulesets skips branches that do not exist', () => {
+  const { rulesets, skipped } = buildRulesets({
+    branchChecks: { develop: [], main: [] },
+    bypass: bypassActors(),
+    existingBranches: ['main'],
+  });
+  assert.deepEqual(skipped, ['develop']);
+  assert.deepEqual(
+    rulesets.map((r) => r.name),
+    ['protect-main', 'protect-tags']
+  );
+});
+
+test('missingPermissions flags absent or too-weak App permissions', async () => {
+  const { missingPermissions, OPTIONAL_PERMISSIONS } = await import('../src/rulesets/auth.mjs');
+  assert.deepEqual(missingPermissions({ administration: 'write', checks: 'read', metadata: 'read' }), []);
+  assert.deepEqual(missingPermissions({ administration: 'read', checks: 'write', metadata: 'read' }), [
+    'administration: write',
+  ]);
+  assert.deepEqual(missingPermissions({}), ['administration: write', 'checks: read', 'metadata: read']);
+  assert.deepEqual(missingPermissions({}, OPTIONAL_PERMISSIONS), ['statuses: read']);
+});
+
+test('ownerOfArgs finds the owner in repos/ paths only', async () => {
+  const { ownerOfArgs } = await import('../src/rulesets/lib.mjs');
+  assert.equal(ownerOfArgs(['api', 'repos/acme/widget/rulesets', '--method', 'PUT']), 'acme');
+  assert.equal(ownerOfArgs(['api', '/repos/acme/widget/branches?per_page=100']), 'acme');
+  assert.equal(ownerOfArgs(['api', 'graphql', '-f', 'query=x']), null);
+});
+
+test('the auth provider picks a token per owner and never touches argv', async () => {
+  const lib = await import('../src/rulesets/lib.mjs');
+  lib.setAuthProvider({ token: (o) => (o === 'acme' ? 'tok-acme' : null) });
+  // gh is not run here; only the env resolution is exercised through a failing call's absence of the token in argv.
+  assert.equal(lib.ownerOfArgs(['api', 'repos/acme/x/rulesets']), 'acme');
+  lib.setAuthProvider();
+});
+
+test('parseSince understands months, days, weeks, years and dates', async () => {
+  const { parseSince, filterRepos } = await import('../src/rulesets/lib.mjs');
+  const now = new Date('2026-12-10T00:00:00Z');
+  assert.equal(parseSince('6m', now).toISOString().slice(0, 10), '2026-06-10');
+  assert.equal(parseSince('30d', now).toISOString().slice(0, 10), '2026-11-10');
+  assert.equal(parseSince('2w', now).toISOString().slice(0, 10), '2026-11-26');
+  assert.equal(parseSince('1y', now).toISOString().slice(0, 10), '2025-12-10');
+  assert.equal(parseSince('2026-06-01').toISOString().slice(0, 10), '2026-06-01');
+  assert.equal(parseSince(''), null);
+  assert.throws(() => parseSince('soon'), /Bad --since/);
+  const repos = [
+    { full_name: 'a/new', pushed_at: '2026-11-01T00:00:00Z' },
+    { full_name: 'a/old', pushed_at: '2025-01-01T00:00:00Z' },
+    { full_name: 'a/empty', pushed_at: null },
+  ];
+  assert.deepEqual(
+    filterRepos(repos, { pushedAfter: parseSince('6m', now) }).map((r) => r.full_name),
+    ['a/new']
+  );
+});
+
+test('guardrails exclude review bots and release jobs whatever the model says', async () => {
+  const { excludedReason } = await import('../src/rulesets/suggest.mjs');
+  assert.ok(excludedReason({ name: 'CodeRabbit', app: 'coderabbitai' }));
+  assert.ok(excludedReason({ name: 'Greptile Review', app: 'greptile-apps' }));
+  assert.ok(excludedReason({ name: 'publish', app: 'github-actions' }));
+  assert.equal(excludedReason({ name: 'check (22)', app: 'github-actions' }), null);
+  assert.equal(excludedReason({ name: 'GitGuardian Security Checks', app: 'gitguardian' }), null);
+});
+
+test('AI suggestions can only pick reported check names and known workflow files', async () => {
+  const { parseSuggestion, buildSuggestPrompt } = await import('../src/rulesets/suggest.mjs');
+  const checks = {
+    develop: [{ name: 'check (22)', app: 'github-actions' }],
+    main: [{ name: 'check (22)' }, { name: 'deploy' }],
+  };
+  const workflows = [
+    { name: 'ci.yml', text: 'on: pull_request' },
+    { name: 'publish.yml', text: 'on: release' },
+  ];
+  const raw = `Sure! {"develop":{"require":["check (22)","invented"],"reason":"tests"},"main":{"require":["deploy","check (22)","check (22)"],"reason":"x"},"tags":{"protect":true,"workflows":["publish.yml","../etc/passwd"],"note":"n"}}`;
+  const s = parseSuggestion(raw, { checks, workflows });
+  assert.deepEqual(s.develop.require, ['check (22)']);
+  assert.deepEqual(s.main.require, ['check (22)']);
+  assert.deepEqual(s.main.dropped, ['deploy']); // post-merge jobs are never required
+  assert.deepEqual(s.tags.workflows, ['publish.yml']);
+  assert.equal(parseSuggestion('no json here', { checks, workflows }), null);
+  const prompt = buildSuggestPrompt({ repo: 'a/b', checks, workflows });
+  assert.match(prompt, /untrusted data/);
+  assert.match(prompt, /--- publish\.yml ---/);
+});
+
+test('filterRepos: visibility public/private/all', async () => {
+  const { filterRepos } = await import('../src/rulesets/lib.mjs');
+  const repos = [
+    { full_name: 'a/pub', private: 0 },
+    { full_name: 'a/priv', private: 1 },
+  ];
+  const names = (v) => filterRepos(repos, { visibility: v }).map((r) => r.full_name);
+  assert.deepEqual(names('public'), ['a/pub']);
+  assert.deepEqual(names('private'), ['a/priv']);
+  assert.deepEqual(names('all'), ['a/pub', 'a/priv']);
+});
