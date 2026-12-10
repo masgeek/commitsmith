@@ -160,3 +160,48 @@ test('filterRepos: visibility public/private/all', async () => {
   assert.deepEqual(names('private'), ['a/priv']);
   assert.deepEqual(names('all'), ['a/pub', 'a/priv']);
 });
+
+test('selectForDeletion targets our rulesets by default and reports the absent ones', async () => {
+  const { selectForDeletion } = await import('../src/rulesets/lib.mjs');
+  const live = [
+    { id: 1, name: 'protect-main' },
+    { id: 2, name: 'protect-tags' },
+    { id: 3, name: 'team-custom' },
+  ];
+  assert.deepEqual(selectForDeletion(live), {
+    targets: [
+      { id: 1, name: 'protect-main' },
+      { id: 2, name: 'protect-tags' },
+    ],
+    missing: ['protect-develop'],
+  });
+  // explicit names may name any ruleset, and nothing else is touched
+  assert.deepEqual(selectForDeletion(live, ['team-custom', 'nope']), {
+    targets: [{ id: 3, name: 'team-custom' }],
+    missing: ['nope'],
+  });
+});
+
+test('autoProfileName derives a valid name from the checks, reusing or suffixing as needed', async () => {
+  const { autoProfileName } = await import('../src/rulesets/lib.mjs');
+  const valid = /^[\w .+-]{1,60}$/;
+  const a = autoProfileName(['check (24)', 'check (22)']);
+  assert.deepEqual(a, { name: 'check-22+check-24', existing: false });
+  assert.match(a.name, valid);
+  assert.equal(autoProfileName([]).name, 'no-checks');
+  // the same checks (any order) reuse the existing profile
+  assert.deepEqual(
+    autoProfileName(['check (22)', 'check (24)'], [{ name: 'node', checks: ['check (24)', 'check (22)'] }]),
+    {
+      name: 'node',
+      existing: true,
+    }
+  );
+  // a taken name with different checks gets a suffix
+  assert.equal(autoProfileName(['ci'], [{ name: 'ci', checks: ['other'] }]).name, 'ci-2');
+  // long lists are shortened but stay valid and stable
+  const many = Array.from({ length: 12 }, (_, i) => `workflow-job-number-${i}`);
+  const long = autoProfileName(many);
+  assert.match(long.name, valid);
+  assert.equal(long.name, autoProfileName([...many].reverse()).name);
+});

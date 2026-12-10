@@ -132,6 +132,29 @@ function showRulesets(title,list,sub){
   dlg.addEventListener('close',()=>dlg.remove());dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close()});
   document.body.append(dlg);draw();dlg.showModal()}
 
+function showDelete(r,list){
+  document.querySelector('dialog')?.remove();
+  const ours=['protect-develop','protect-main','protect-tags'];
+  const dlg=el('dialog',{'aria-label':'Delete rulesets'});const body=el('div',{class:'mb'});const boxes=[];
+  if(!list.length)body.append(el('div',{class:'m',text:'There are no rulesets on this repository.'}));
+  else body.append(el('div',{class:'m',text:'Tick the rulesets to delete from '+r.full_name+'. The ones this tool manages are pre-ticked; others are only deleted if you tick them.'}));
+  for(const rs of list){const cb=el('input',{type:'checkbox',checked:ours.includes(rs.name)});boxes.push([cb,rs]);
+    body.append(el('label',{class:'c'},cb,el('span',{text:rs.name}),chip(rs.target==='tag'?'tags':'branches','ac'),chip(rs.enforcement,rs.enforcement==='active'?'ok':'warn'),ours.includes(rs.name)?null:chip('not created by this tool','warn')))}
+  const foot=el('div',{class:'mf'});
+  const chosen=()=>boxes.filter(([cb])=>cb.checked).map(([,rs])=>rs);
+  const ask=()=>{const c=chosen();if(!c.length){toast('Tick at least one ruleset.','err');return}
+    foot.replaceChildren(el('span',{text:'Delete '+c.length+' ruleset'+(c.length>1?'s':'')+' from '+r.full_name+' on GitHub? This cannot be undone.'}),
+      B('Yes, delete',btn=>busy(btn,'Deleting…',async()=>{const j=await api('delete',{repo:r.full_name,ids:c.map(x=>x.id)});dlg.close();await load();
+        const bad=j.results.filter(x=>x.result!=='deleted');
+        toast(bad.length?('Deleted '+(j.results.length-bad.length)+', failed: '+bad.map(x=>x.name+' ('+x.result+')').join(', ')):'Deleted '+j.results.map(x=>x.name).join(', '),bad.length?'err':'ok');
+        const again=repos.find(x=>x.full_name===r.full_name);if(again)open(again)}),'d'),
+      B('Cancel',()=>foot.replaceChildren(del,close)))};
+  const del=B('Delete selected…',ask,'d');const close=el('button',{onclick:()=>dlg.close(),text:'Close'});
+  foot.append(...(list.length?[del]:[]),close);
+  dlg.append(el('div',{class:'mh'},el('h2',{text:'Delete rulesets · '+r.full_name}),el('button',{'aria-label':'Close',onclick:()=>dlg.close(),text:'✕'})),body,foot);
+  dlg.addEventListener('close',()=>dlg.remove());dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close()});
+  document.body.append(dlg);dlg.showModal()}
+
 function drawHeader(){
   $('#who').textContent='Acting as: '+(info.auth||'…');$('#who').className='chip '+(info.authKind==='user'?'warn':'ac');
   const applied=repos.filter(r=>r.applied.length).length;
@@ -178,7 +201,7 @@ async function open(r){
   cur=r;drawList();const d=$('#detail');d.replaceChildren(el('div',{class:'skel'}),el('div',{class:'skel'}),el('div',{class:'skel'}));
   let checks;try{checks=await api('checks?repo='+encodeURIComponent(r.full_name))}catch(e){d.replaceChildren(el('div',{class:'callout err',text:e.message}));return}
   const branches=['develop','main'].filter(b=>r.branches.includes(b));
-  d.replaceChildren(el('div',{class:'row'},el('h2',{style:'margin:0',text:r.full_name}),gh(r.full_name,'Open on GitHub ↗'),gh(r.full_name+'/rules','Rulesets ↗'),B('View rulesets',btn=>busy(btn,'Loading…',async()=>{const l=await api('rulesets',{repo:r.full_name});showRulesets('Rulesets on '+r.full_name,l,l.length+' on GitHub')}))));
+  d.replaceChildren(el('div',{class:'row'},el('h2',{style:'margin:0',text:r.full_name}),gh(r.full_name,'Open on GitHub ↗'),gh(r.full_name+'/rules','Rulesets ↗'),B('View rulesets',btn=>busy(btn,'Loading…',async()=>{const l=await api('rulesets',{repo:r.full_name});showRulesets('Rulesets on '+r.full_name,l,l.length+' on GitHub')})),B('Delete rulesets…',btn=>busy(btn,'Loading…',async()=>{showDelete(r,await api('rulesets',{repo:r.full_name}))}))));
   if(r.applied.length)d.append(el('div',{class:'m'},'Applied by this tool: '+r.applied.map(a=>a.name+' ('+ago(a.applied_at)+')').join(', ')));
   if(!branches.length){d.append(el('div',{class:'callout warn',text:'Neither develop nor main exists here, so there is nothing to protect.'}));return}
 
@@ -208,9 +231,9 @@ async function open(r){
   d.append(el('h3',{text:'Tags'}),el('label',{class:'c'},tags,el('span',{text:'protect-tags: tags cannot be deleted, moved or overwritten'})));
 
   const selection=()=>{const branchChecks={};for(const b of branches)branchChecks[b]=[...boxes[b].filter(x=>x.checked).map(x=>x.value),...customs[b].value.split(';').map(s=>s.trim()).filter(Boolean)];return{repo:r.full_name,branchChecks,tags:tags.checked}};
-  const profName=el('input',{placeholder:'profile name',size:14});
+  const profName=el('input',{placeholder:'name (optional, auto)',size:14});
   const planBtn=B('Plan (dry run)',btn=>busy(btn,'Planning…',async()=>{stale.hidden=true;out.replaceChildren();planned=await api('plan',selection());showPlan(planned)}),'p');
-  d.append(el('div',{class:'row',style:'margin-top:14px'},planBtn,profName,B('Save as profile',btn=>busy(btn,'Saving…',async()=>{const n=profName.value.trim();if(!n)throw new Error('Give the profile a name first.');await api('profiles',{name:n,checks:[...new Set(Object.values(selection().branchChecks).flat())]});profiles=await api('profiles');toast('Saved profile "'+n+'"','ok')}))),stale,out);
+  d.append(el('div',{class:'row',style:'margin-top:14px'},planBtn,profName,B('Save as profile',btn=>busy(btn,'Saving…',async()=>{const n=profName.value.trim();const j=await api('profiles',{name:n,checks:[...new Set(Object.values(selection().branchChecks).flat())]});profiles=await api('profiles');profName.value='';toast((j.existing?'Profile already exists: "':'Saved profile "')+j.name+'"','ok')}))),stale,out);
 
   function showPlan(p){
     const overwrite={};out.replaceChildren();

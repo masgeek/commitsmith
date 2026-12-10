@@ -443,3 +443,73 @@ export function applyPlan(repo, { plan, overlaps }, { overwrite = {} } = {}) {
   }
   return results;
 }
+
+// ---- deleting rulesets ----
+
+/**
+ * Pure: which live rulesets a delete request touches. `live` is [{ id, name }] from GitHub.
+ * With no `names`, only the rulesets this tool manages (protect-develop/main/tags) are targeted; explicit
+ * `names` may name any ruleset. Returns { targets: [{ id, name }], missing: [name] }.
+ */
+export function selectForDeletion(live, names = null) {
+  const wanted = names?.length ? names : OUR_RULESETS;
+  const targets = [];
+  const missing = [];
+  for (const n of wanted) {
+    const hit = live.filter((e) => e.name === n);
+    if (hit.length) targets.push(...hit.map((e) => ({ id: e.id, name: e.name })));
+    else missing.push(n);
+  }
+  return { targets, missing };
+}
+
+/** Plan a deletion on a repo (read-only): { targets, missing } from the repo's current rulesets. */
+export function planDeletion(repo, names = null) {
+  return selectForDeletion(ghJson('api', `repos/${repo}/rulesets`), names);
+}
+
+/** Delete rulesets by id (each one must belong to `repo`; GitHub rejects anything else). Returns [{ id, name, result }]. */
+export function deleteRulesets(repo, targets) {
+  return targets.map((t) => {
+    try {
+      gh('api', `repos/${repo}/rulesets/${t.id}`, '--method', 'DELETE');
+      return { ...t, result: 'deleted' };
+    } catch (e) {
+      return { ...t, result: `failed: ${String(e.stderr || e.message).split('\n')[0]}` };
+    }
+  });
+}
+
+// ---- profile names ----
+
+const slugCheck = (c) =>
+  String(c)
+    .toLowerCase()
+    .replace(/[^\w.]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+
+const sameChecks = (a, b) => a.length === b.length && [...a].sort().every((c, i) => c === [...b].sort()[i]);
+
+/**
+ * Pure: a profile name derived from its checks, so nobody has to invent one. "check (22)" + "check (24)" ->
+ * "check-22+check-24"; long lists are shortened to the first two plus a count and a short hash. A profile that
+ * already has exactly these checks is reused (`existing: true`); a name taken by different checks gets "-2", "-3"...
+ * `profiles` is [{ name, checks }]. The result always matches /^[\w .+-]{1,60}$/.
+ */
+export function autoProfileName(checks, profiles = []) {
+  const unique = [...new Set(checks.map(String).filter(Boolean))].sort();
+  const same = profiles.find((p) => sameChecks(p.checks, unique));
+  if (same) return { name: same.name, existing: true };
+  const parts = unique.map(slugCheck).filter(Boolean);
+  let base = parts.length ? parts.join('+') : 'no-checks';
+  if (base.length > 50) {
+    let h = 0;
+    for (const ch of unique.join('\n')) h = (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0;
+    base = `${parts.slice(0, 2).join('+').slice(0, 30)}+${parts.length - 2}more-${h.toString(36).slice(0, 5)}`;
+  }
+  base = base.slice(0, 54);
+  const taken = new Set(profiles.map((p) => p.name));
+  let name = base;
+  for (let i = 2; taken.has(name); i++) name = `${base}-${i}`;
+  return { name, existing: false };
+}

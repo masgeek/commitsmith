@@ -105,9 +105,14 @@ export function startUi(db, { port = 4817, auth = null } = {}) {
       }
       const body = req.method === 'POST' ? await parseBody(req) : {};
       if (route === 'POST /api/profiles') {
-        if (!/^[\w .-]{1,60}$/.test(body.name || '') || !Array.isArray(body.checks)) throw new Error('bad profile');
-        db.saveProfile(body.name, body.checks.map(String));
-        return send(200, { ok: true });
+        if (!Array.isArray(body.checks)) throw new Error('bad profile');
+        const checks = body.checks.map(String);
+        const given = String(body.name || '').trim();
+        if (given && !/^[\w .+-]{1,60}$/.test(given)) throw new Error('bad profile name');
+        // No name given: derive it from the checks (an identical profile is reused, a clash gets a suffix).
+        const auto = given ? { name: given, existing: false } : lib.autoProfileName(checks, db.profiles());
+        if (!auto.existing) db.saveProfile(auto.name, checks);
+        return send(200, { ok: true, name: auto.name, existing: auto.existing });
       }
       if (route === 'GET /api/excludes') return send(200, db.excludes());
       if (route === 'POST /api/excludes') {
@@ -143,6 +148,20 @@ export function startUi(db, { port = 4817, auth = null } = {}) {
           200,
           list.map((e) => lib.ghJson('api', `repos/${body.repo}/rulesets/${e.id}`))
         );
+      }
+      if (route === 'POST /api/delete') {
+        if (!REPO_RE.test(body.repo || '') || !db.repo(body.repo)) throw new Error('unknown repo (sync first)');
+        const ids = Array.isArray(body.ids) ? body.ids.map(Number) : [];
+        if (!ids.length || ids.some((i) => !Number.isInteger(i) || i <= 0)) throw new Error('no rulesets selected');
+        // Only rulesets that exist on the repo right now can be deleted; ids come from the page, so re-check them.
+        const live = lib.ghJson('api', `repos/${body.repo}/rulesets`).filter((e) => ids.includes(e.id));
+        if (live.length !== new Set(ids).size) throw new Error('a selected ruleset no longer exists; reload the list');
+        const results = lib.deleteRulesets(
+          body.repo,
+          live.map((e) => ({ id: e.id, name: e.name }))
+        );
+        db.replaceApplied(body.repo, lib.readOurRulesets(body.repo));
+        return send(200, { results });
       }
       if (route === 'POST /api/live') {
         if (!REPO_RE.test(body.repo || '') || !db.repo(body.repo)) throw new Error('unknown repo (sync first)');

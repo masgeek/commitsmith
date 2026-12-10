@@ -7,7 +7,8 @@
 //   commitsmith rulesets ui            local web UI (127.0.0.1 only)
 //   commitsmith rulesets auth          check/fix the GitHub App (default identity) and gh login
 //   commitsmith rulesets exclude       list/add/rm saved exclusions (exclude add "org/*")
-//   commitsmith rulesets profile       list/save profiles (--name n --checks "a,b")
+//   commitsmith rulesets profile       list/save profiles (--checks "a,b"; the name is generated unless --name n)
+//   commitsmith rulesets delete [repo] delete our protect-* rulesets (or --name a,b) on a repo, or --all-repos for every repo that has them
 //
 // Common flags: --owner <login>  --repos active|all (default active; all includes archived)  --branches develop,main  --out <dir>
 //   --as-user (use your gh login instead of the GitHub App)  --as-bot (require the bot)
@@ -270,6 +271,59 @@ async function authWorkflow() {
   }
 }
 
+/** `rulesets delete`: remove our protect-* rulesets (or the ones named with --name) from one repo or every repo that has them. */
+async function deleteWorkflow(db) {
+  const names = csv(opt('name'));
+  const repos = flag('all-repos')
+    ? db
+        .repos()
+        .filter((r) => db.applied(r.full_name).length)
+        .map((r) => r.full_name)
+    : [opt('repo') || positional() || lib.currentRepo()];
+  if (!repos.length) return console.log('No cached repos have rulesets from this tool. Run: commitsmith rulesets sync');
+  console.log(`Deleting: ${names.length ? names.join(', ') : lib.OUR_RULESETS.join(', ')}`);
+
+  const plans = [];
+  for (const repo of repos) {
+    await auth.ensureFresh();
+    let p;
+    try {
+      p = lib.planDeletion(repo, names);
+    } catch (e) {
+      console.log(`\n${repo}\n  could not read rulesets: ${String(e.stderr || e.message).split('\n')[0]}`);
+      continue;
+    }
+    console.log(`\n${repo}`);
+    for (const t of p.targets) console.log(`  DELETE ${t.name} (id ${t.id})`);
+    for (const m of p.missing) console.log(`  absent ${m}`);
+    if (p.targets.length) plans.push({ repo, targets: p.targets });
+  }
+  const total = plans.reduce((n, p) => n + p.targets.length, 0);
+  if (!total) return console.log('\nNothing to delete.');
+  if (!flag('apply'))
+    return console.log(
+      `\n${total} ruleset(s) in ${plans.length} repo(s) would be deleted. Dry run (use --apply to delete).`
+    );
+  const customNames = names.some((n) => !lib.OUR_RULESETS.includes(n));
+  if (
+    !flag('yes') &&
+    !(await confirm(
+      `\nDelete ${total} ruleset(s) from ${plans.length} repo(s)${customNames ? ' (including rulesets not created by this tool)' : ''}? This cannot be undone`
+    ))
+  )
+    return console.log('Not deleted.');
+  for (const { repo, targets } of plans) {
+    await auth.ensureFresh();
+    console.log(`\n${repo}`);
+    for (const r of lib.deleteRulesets(repo, targets)) console.log(`  ${r.name}: ${r.result}`);
+    try {
+      db.replaceApplied(repo, lib.readOurRulesets(repo));
+    } catch {
+      /* the cache refreshes on the next sync */
+    }
+  }
+}
+
 async function main() {
   if (cmd === 'auth') return authWorkflow();
   const { GITHUB_BOT } = await loadConfig();
@@ -316,10 +370,19 @@ async function main() {
     }
 
     if (cmd === 'profile') {
-      if (opt('name') && opt('checks')) db.saveProfile(opt('name'), csv(opt('checks')));
+      if (opt('checks')) {
+        const checks = csv(opt('checks'));
+        if (opt('name') && !/^[\w .+-]{1,60}$/.test(opt('name')))
+          throw new Error('Bad --name: use up to 60 letters, digits, spaces, . + - or _.');
+        const auto = opt('name') ? { name: opt('name'), existing: false } : lib.autoProfileName(checks, db.profiles());
+        if (!auto.existing) db.saveProfile(auto.name, checks);
+        console.log(`${auto.existing ? 'Profile with these checks already exists' : 'Saved profile'}: ${auto.name}`);
+      }
       for (const p of db.profiles()) console.log(`${p.name}: ${p.checks.join(', ')}`);
       return;
     }
+
+    if (cmd === 'delete') return await deleteWorkflow(db);
 
     if (cmd === 'ui') {
       const { url } = startUi(db, { port: Number.parseInt(opt('port', '4817'), 10), auth });
@@ -405,7 +468,7 @@ async function main() {
 
 /** Entry point for `commitsmith rulesets …`; argv is everything after the word "rulesets". */
 export async function runRulesetsMode(argv) {
-  cmd = ['sync', 'bulk', 'ui', 'profile', 'exclude', 'auth'].includes(argv[0]) ? argv[0] : null;
+  cmd = ['sync', 'bulk', 'ui', 'profile', 'exclude', 'auth', 'delete'].includes(argv[0]) ? argv[0] : null;
   rest = cmd ? argv.slice(1) : argv;
   ({ openDb, syncAll } = await import('./db.mjs'));
   ({ startUi } = await import('./ui.mjs'));

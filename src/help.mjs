@@ -544,7 +544,7 @@ export const TOPICS = {
     summary: 'generate and apply GitHub branch and tag protection rulesets',
     usage: [
       'commitsmith rulesets [owner/repo]',
-      'commitsmith rulesets auth | sync | bulk | ui | exclude | profile [options]',
+      'commitsmith rulesets auth | sync | bulk | ui | exclude | profile | delete [options]',
     ],
     description:
       'Builds protect-develop, protect-main and protect-tags rulesets from the check names a repository actually reports, so it works for any language or workflow naming. Branches get no deletion or force push, a pull request with 1 approval, resolved conversations, merge commits only and your chosen status checks; tags become immutable. Everything is a dry run until --apply, and rulesets under other names that cover the same refs are reported, never changed. Acts as your GitHub App bot by default (its own rate limit per installation; set it up with `commitsmith rulesets auth`), falling back to your gh login, and uses only the official GitHub API; needs Administration access on the repositories. Works outside a git repository when you name one.',
@@ -560,7 +560,14 @@ export const TOPICS = {
       ['bulk', 'Pick several cached repos and a saved profile, review the plan, then apply.'],
       ['ui', 'Local web UI (127.0.0.1 only, per-run token): repo list, check picker, plan and apply.'],
       ['exclude [add|rm <pattern>]', 'List, add or remove permanent exclusions such as "some-org/*" or "repo".'],
-      ['profile [--name n --checks "a,b"]', 'List or save reusable sets of required checks.'],
+      [
+        'profile [--checks "a,b" [--name n]]',
+        'List or save reusable sets of required checks. The name is generated from the checks (check-22+check-24) unless --name is given; saving the same checks again reuses the profile.',
+      ],
+      [
+        'delete [owner/repo]',
+        'Delete protect-develop, protect-main and protect-tags from a repo (default: the current one). --name a,b deletes rulesets with those names instead (any ruleset on the repo); --all-repos does every cached repo that has them. A dry run until --apply, then asks to confirm (--yes skips). Other rulesets are never touched unless named.',
+      ],
       [
         '--as-user  --as-bot',
         'Act as your own gh login, or require the bot (App or COMMITSMITH_GH_TOKEN). Default: the bot, falling back to gh login when none is configured.',
