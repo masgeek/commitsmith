@@ -205,3 +205,29 @@ test('autoProfileName derives a valid name from the checks, reusing or suffixing
   assert.match(long.name, valid);
   assert.equal(long.name, autoProfileName([...many].reverse()).name);
 });
+
+test('the cache remembers rulesets that are not ours, flagged as custom', async () => {
+  const { openDb } = await import('../src/rulesets/db.mjs');
+  const { mkdtempSync, rmSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const dir = mkdtempSync(join(tmpdir(), 'rs-'));
+  const db = openDb(join(dir, 'x.db'));
+  try {
+    db.replaceApplied('a/b', [
+      { name: 'protect-main', id: 1, checks: ['ci'], custom: false, target: 'branch', enforcement: 'active' },
+      { name: 'team-rules', id: 2, checks: [], custom: true, target: 'tag', enforcement: 'evaluate' },
+    ]);
+    const rows = db.applied('a/b');
+    assert.deepEqual(
+      rows.map((r) => [r.name, r.custom, r.target]),
+      [
+        ['protect-main', false, 'branch'],
+        ['team-rules', true, 'tag'],
+      ]
+    );
+  } finally {
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

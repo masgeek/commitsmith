@@ -387,6 +387,25 @@ export function readOurRulesets(repo) {
   return out;
 }
 
+/**
+ * Every ruleset on a repo, ours and others: [{ name, id, target, enforcement, checks, custom }]. `custom` is true for
+ * rulesets this tool did not create (any name other than protect-develop/main/tags). Read-only.
+ */
+export function readAllRulesets(repo) {
+  return ghJson('api', `repos/${repo}/rulesets`).map((e) => {
+    const live = ghJson('api', `repos/${repo}/rulesets/${e.id}`);
+    const rule = (live.rules || []).find((r) => r.type === 'required_status_checks');
+    return {
+      name: e.name,
+      id: e.id,
+      target: live.target,
+      enforcement: live.enforcement,
+      checks: (rule?.parameters?.required_status_checks || []).map((c) => c.context),
+      custom: !OUR_RULESETS.includes(e.name),
+    };
+  });
+}
+
 /** { develop: [checks], main: [checks], tags: boolean } from readOurRulesets(). */
 export function summarizeLive(rows) {
   const by = Object.fromEntries(rows.map((r) => [r.name, r]));

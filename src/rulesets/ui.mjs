@@ -160,12 +160,12 @@ export function startUi(db, { port = 4817, auth = null } = {}) {
           body.repo,
           live.map((e) => ({ id: e.id, name: e.name }))
         );
-        db.replaceApplied(body.repo, lib.readOurRulesets(body.repo));
+        db.replaceApplied(body.repo, lib.readAllRulesets(body.repo));
         return send(200, { results });
       }
       if (route === 'POST /api/live') {
         if (!REPO_RE.test(body.repo || '') || !db.repo(body.repo)) throw new Error('unknown repo (sync first)');
-        const rows = lib.readOurRulesets(body.repo);
+        const rows = lib.readAllRulesets(body.repo);
         db.replaceApplied(body.repo, rows);
         return send(200, db.applied(body.repo));
       }
@@ -191,7 +191,7 @@ export function startUi(db, { port = 4817, auth = null } = {}) {
         const sel = cleanSelection(body, db);
         const plan = makePlan(sel, db);
         const results = lib.applyPlan(sel.repo, plan, { overwrite: sel.overwrite });
-        db.replaceApplied(sel.repo, lib.readOurRulesets(sel.repo));
+        db.replaceApplied(sel.repo, lib.readAllRulesets(sel.repo));
         return send(200, { results });
       }
       return send(404, { error: 'not found' });

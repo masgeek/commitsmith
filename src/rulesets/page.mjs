@@ -157,7 +157,7 @@ function showDelete(r,list){
 
 function drawHeader(){
   $('#who').textContent='Acting as: '+(info.auth||'…');$('#who').className='chip '+(info.authKind==='user'?'warn':'ac');
-  const applied=repos.filter(r=>r.applied.length).length;
+  const applied=repos.filter(r=>r.applied.some(a=>!a.custom)).length;
   $('#counts').textContent=repos.length+' cached · '+applied+' with rulesets applied'}
 
 function drawList(){
@@ -169,7 +169,7 @@ function drawList(){
     const badges=el('span',{class:'row',style:'margin:0;flex-wrap:nowrap'});
     if(r.archived)badges.append(chip('archived'));
     if(r.private)badges.append(chip('private','warn'));
-    badges.append(r.applied.length?chip('✔ '+r.applied.length,'ok'):chip('none'),gh(r.full_name,'↗'));
+    const mine=r.applied.filter(a=>!a.custom).length,other=r.applied.length-mine;badges.append(mine?chip('✔ '+mine,'ok'):chip('none'),other?chip('+'+other+' other','warn'):null,gh(r.full_name,'↗'));
     const li=el('li',{class:'r'+(sel?' sel':''),tabindex:'0',role:'button','aria-pressed':sel?'true':'false'},el('span',{class:'n',text:r.full_name}),badges);
     li.addEventListener('click',()=>open(r));li.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open(r)}});ul.append(li)}}
 
@@ -202,7 +202,8 @@ async function open(r){
   let checks;try{checks=await api('checks?repo='+encodeURIComponent(r.full_name))}catch(e){d.replaceChildren(el('div',{class:'callout err',text:e.message}));return}
   const branches=['develop','main'].filter(b=>r.branches.includes(b));
   d.replaceChildren(el('div',{class:'row'},el('h2',{style:'margin:0',text:r.full_name}),gh(r.full_name,'Open on GitHub ↗'),gh(r.full_name+'/rules','Rulesets ↗'),B('View rulesets',btn=>busy(btn,'Loading…',async()=>{const l=await api('rulesets',{repo:r.full_name});showRulesets('Rulesets on '+r.full_name,l,l.length+' on GitHub')})),B('Delete rulesets…',btn=>busy(btn,'Loading…',async()=>{showDelete(r,await api('rulesets',{repo:r.full_name}))}))));
-  if(r.applied.length)d.append(el('div',{class:'m'},'Applied by this tool: '+r.applied.map(a=>a.name+' ('+ago(a.applied_at)+')').join(', ')));
+  if(r.applied.some(a=>!a.custom))d.append(el('div',{class:'m'},'Applied by this tool: '+r.applied.filter(a=>!a.custom).map(a=>a.name+' ('+ago(a.applied_at)+')').join(', ')));
+  if(r.applied.some(a=>a.custom))d.append(el('div',{class:'m'},'Other rulesets on this repo: '+r.applied.filter(a=>a.custom).map(a=>a.name+(a.target?' ('+a.target+')':'')).join(', ')));
   if(!branches.length){d.append(el('div',{class:'callout warn',text:'Neither develop nor main exists here, so there is nothing to protect.'}));return}
 
   const boxes={},customs={};let planned=null;const stale=el('div',{class:'callout warn',hidden:true,text:'Selection changed. Run Plan again before applying.'});
@@ -267,7 +268,7 @@ async function open(r){
       parts.push('protect-'+b+' ('+row.checks.length+' check'+(row.checks.length===1?'':'s')+')')}
     if(by['protect-tags']){tags.checked=true;parts.push('protect-tags')}
     note.className=parts.length?'callout ok':'m';
-    note.textContent=parts.length?'Currently applied ('+src+'): '+parts.join(', ')+'. Boxes below reflect it.':'No rulesets from this tool are applied here yet.'};
+    const others=rows.filter(x=>x.custom);note.textContent=(parts.length?'Currently applied ('+src+'): '+parts.join(', ')+'. Boxes below reflect it.':'No rulesets from this tool are applied here yet.')+(others.length?' Other rulesets already on this repo: '+others.map(x=>x.name).join(', ')+' (left untouched; View rulesets shows them).':'')};
   if(r.applied.length)fill(r.applied,'from the local database');
   api('live',{repo:r.full_name}).then(rows=>{r.applied=rows;drawHeader();drawList();if(!touched)fill(rows,'verified on GitHub');else note.textContent='Applied on GitHub: '+(rows.map(x=>x.name).join(', ')||'nothing')+' (your edits were kept).'})
    .catch(e=>{note.className='callout warn';note.textContent='Could not read live rulesets: '+e.message})

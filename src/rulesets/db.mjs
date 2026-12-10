@@ -32,6 +32,14 @@ export function openDb(path = defaultDbPath()) {
   } catch {
     /* column exists */
   }
+  // Rulesets that exist on the repo but were not created by this tool (custom = 1).
+  for (const col of ['custom INTEGER DEFAULT 0', 'target TEXT', 'enforcement TEXT']) {
+    try {
+      db.exec('ALTER TABLE applied ADD COLUMN ' + col);
+    } catch {
+      /* column exists */
+    }
+  }
   const now = () => new Date().toISOString();
   return {
     path,
@@ -107,8 +115,20 @@ export function openDb(path = defaultDbPath()) {
     // Replace what we know is applied on a repo with the live state: [{ name, id, checks }].
     replaceApplied(repo, rows) {
       db.prepare('DELETE FROM applied WHERE repo=?').run(repo);
-      const ins = db.prepare('INSERT INTO applied (repo, name, ruleset_id, applied_at, checks) VALUES (?,?,?,?,?)');
-      for (const r of rows) ins.run(repo, r.name, r.id ?? null, now(), JSON.stringify(r.checks ?? []));
+      const ins = db.prepare(
+        'INSERT INTO applied (repo, name, ruleset_id, applied_at, checks, custom, target, enforcement) VALUES (?,?,?,?,?,?,?,?)'
+      );
+      for (const r of rows)
+        ins.run(
+          repo,
+          r.name,
+          r.id ?? null,
+          now(),
+          JSON.stringify(r.checks ?? []),
+          r.custom ? 1 : 0,
+          r.target ?? null,
+          r.enforcement ?? null
+        );
     },
     markApplied(repo, name, id) {
       db.prepare(
@@ -117,9 +137,9 @@ export function openDb(path = defaultDbPath()) {
     },
     applied(repo) {
       return db
-        .prepare('SELECT name, ruleset_id, applied_at, checks FROM applied WHERE repo=?')
+        .prepare('SELECT name, ruleset_id, applied_at, checks, custom, target, enforcement FROM applied WHERE repo=?')
         .all(repo)
-        .map((r) => ({ ...r, checks: JSON.parse(r.checks || '[]') }));
+        .map((r) => ({ ...r, checks: JSON.parse(r.checks || '[]'), custom: Boolean(r.custom) }));
     },
   };
 }

@@ -1138,6 +1138,7 @@ commitsmith rulesets sync           # cache your admin repos, branches and check
 commitsmith rulesets bulk           # pick repos + a profile, review the plan, apply
 commitsmith rulesets ui             # local web UI on 127.0.0.1:4817
 commitsmith rulesets profile --checks "check (22),check (24)"   # saves it; the name (check-22+check-24) is generated
+commitsmith rulesets list [owner/repo]          # every ruleset on a repo, including ones not created by this tool
 commitsmith rulesets delete [owner/repo]        # remove protect-develop/main/tags (dry run until --apply)
 ```
 
@@ -1159,6 +1160,7 @@ commitsmith rulesets delete [owner/repo]        # remove protect-develop/main/ta
   name matches any owner. Excluded repos are dropped from the cache. The UI has the same exclusion list, and
   each repo links to its GitHub page and rulesets page. Opening a repo pre-ticks the checks that are already applied (from the local database at once, then verified against GitHub), `View rulesets` opens a dialog with every ruleset on the repo (applies-to refs, each rule in plain language, bypass actors, raw JSON), and each plan row has a `Details` button that shows what Apply would set. The CLI shows the currently applied checks as the picker default, and `--yes` without `--checks` keeps them.
 - **Profile names are automatic.** `profile --checks "a,b"` and the UI's "Save as profile" derive the name from the checks (`check (22)` + `check (24)` becomes `check-22+check-24`; long lists are shortened with a count and short hash). Saving the same checks again reuses the existing profile, a name taken by different checks gets `-2`, and `--name` (or typing a name in the UI) still overrides it.
+- **Existing rulesets are loaded too.** Whenever a repo is opened in the UI, or read by the interactive, `bulk` or `list` commands, every ruleset on it is loaded from GitHub and cached, not only `protect-*`. The others are marked as not managed by this tool: the UI shows a `+N other` chip and lists them, the CLI prints them, and they are never changed (only reported as overlaps, or deleted if you name them).
 - **Deleting rulesets:** `rulesets delete [owner/repo]` removes `protect-develop`, `protect-main` and `protect-tags` from a repo (default: the current one). `--name a,b` deletes rulesets with those names instead, which may be any ruleset on the repo; `--all-repos` covers every cached repo that has our rulesets. It lists what would be deleted and stops there until `--apply`, then asks once for confirmation (`--yes` skips it). Other rulesets are never touched unless you name them. In the UI, `Delete rulesets…` on a repo lists its rulesets (ours pre-ticked, others unticked and marked), asks for a second confirmation, and the server re-checks that each id still exists on that repo. Deletion cannot be undone; the local database is refreshed from GitHub afterwards.
 - Everything is a dry run until `--apply`. The plan shows POST/PUT/NOOP per ruleset; differently named rulesets
   covering the same refs are reported and left alone (the UI can replace one on request).

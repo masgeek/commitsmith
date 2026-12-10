@@ -8,6 +8,7 @@
 //   commitsmith rulesets auth          check/fix the GitHub App (default identity) and gh login
 //   commitsmith rulesets exclude       list/add/rm saved exclusions (exclude add "org/*")
 //   commitsmith rulesets profile       list/save profiles (--checks "a,b"; the name is generated unless --name n)
+//   commitsmith rulesets list [repo]   every ruleset on a repo, including ones this tool did not create (--all-repos: from the cache)
 //   commitsmith rulesets delete [repo] delete our protect-* rulesets (or --name a,b) on a repo, or --all-repos for every repo that has them
 //
 // Common flags: --owner <login>  --repos active|all (default active; all includes archived)  --branches develop,main  --out <dir>
@@ -112,11 +113,16 @@ async function wantTags(suggestion) {
   return !flag('yes') && (await confirm('  AI says tags need no protection. Create protect-tags anyway?', false));
 }
 
+const describeRuleset = (r) => `${r.name} (${r.target || 'ruleset'}, ${r.enforcement || '?'}, id ${r.id})`;
+
 /** Current live state of our rulesets for a repo ({develop, main, tags}); also recorded in the local DB. */
 function readLive(repo, db) {
   try {
-    const rows = lib.readOurRulesets(repo);
+    const rows = lib.readAllRulesets(repo);
     db?.replaceApplied(repo, rows);
+    const others = rows.filter((r) => r.custom);
+    if (others.length)
+      console.log(`  Other rulesets already on ${repo} (not managed here): ${others.map(describeRuleset).join(', ')}`);
     return lib.summarizeLive(rows);
   } catch (e) {
     console.log(`  (could not read current rulesets: ${String(e.stderr || e.message).split('\n')[0]})`);
@@ -192,7 +198,7 @@ async function applyIfAsked(repo, p, db) {
   if (!flag('yes') && !(await confirm(`  Apply to ${repo}?`))) return console.log('  not applied');
   for (const r of lib.applyPlan(repo, p)) console.log(`  ${r.name}: ${r.result}`);
   if (db) {
-    db.replaceApplied(repo, lib.readOurRulesets(repo));
+    db.replaceApplied(repo, lib.readAllRulesets(repo));
   }
 }
 
@@ -271,13 +277,38 @@ async function authWorkflow() {
   }
 }
 
+/** `rulesets list [repo]`: every ruleset on a repo, ours and others (loaded from GitHub and cached); --all-repos prints the cache. */
+async function listWorkflow(db) {
+  if (flag('all-repos')) {
+    const rows = db.repos().filter((r) => db.applied(r.full_name).length);
+    if (!rows.length)
+      return console.log('Nothing cached yet. Open a repo or run: commitsmith rulesets list <owner/repo>');
+    for (const r of rows) {
+      console.log(r.full_name);
+      for (const a of db.applied(r.full_name))
+        console.log(`  ${a.custom ? 'other' : 'ours '}  ${describeRuleset({ ...a, id: a.ruleset_id })}`);
+    }
+    return;
+  }
+  const repo = opt('repo') || positional() || lib.currentRepo();
+  const rows = lib.readAllRulesets(repo);
+  if (db.repo(repo)) db.replaceApplied(repo, rows);
+  console.log(repo);
+  if (!rows.length) return console.log('  no rulesets');
+  for (const r of rows) {
+    console.log(
+      `  ${r.custom ? 'other' : 'ours '}  ${describeRuleset(r)}${r.checks.length ? `  checks: ${r.checks.join(', ')}` : ''}`
+    );
+  }
+}
+
 /** `rulesets delete`: remove our protect-* rulesets (or the ones named with --name) from one repo or every repo that has them. */
 async function deleteWorkflow(db) {
   const names = csv(opt('name'));
   const repos = flag('all-repos')
     ? db
         .repos()
-        .filter((r) => db.applied(r.full_name).length)
+        .filter((r) => db.applied(r.full_name).some((a) => (names.length ? names.includes(a.name) : !a.custom)))
         .map((r) => r.full_name)
     : [opt('repo') || positional() || lib.currentRepo()];
   if (!repos.length) return console.log('No cached repos have rulesets from this tool. Run: commitsmith rulesets sync');
@@ -317,7 +348,7 @@ async function deleteWorkflow(db) {
     console.log(`\n${repo}`);
     for (const r of lib.deleteRulesets(repo, targets)) console.log(`  ${r.name}: ${r.result}`);
     try {
-      db.replaceApplied(repo, lib.readOurRulesets(repo));
+      db.replaceApplied(repo, lib.readAllRulesets(repo));
     } catch {
       /* the cache refreshes on the next sync */
     }
@@ -383,6 +414,7 @@ async function main() {
     }
 
     if (cmd === 'delete') return await deleteWorkflow(db);
+    if (cmd === 'list') return await listWorkflow(db);
 
     if (cmd === 'ui') {
       const { url } = startUi(db, { port: Number.parseInt(opt('port', '4817'), 10), auth });
@@ -468,7 +500,7 @@ async function main() {
 
 /** Entry point for `commitsmith rulesets …`; argv is everything after the word "rulesets". */
 export async function runRulesetsMode(argv) {
-  cmd = ['sync', 'bulk', 'ui', 'profile', 'exclude', 'auth', 'delete'].includes(argv[0]) ? argv[0] : null;
+  cmd = ['sync', 'bulk', 'ui', 'profile', 'exclude', 'auth', 'delete', 'list'].includes(argv[0]) ? argv[0] : null;
   rest = cmd ? argv.slice(1) : argv;
   ({ openDb, syncAll } = await import('./db.mjs'));
   ({ startUi } = await import('./ui.mjs'));
