@@ -9,6 +9,7 @@
 
 - `npm test` / `pnpm test`: `node scripts/check-syntax.mjs` (entrypoint + every `src/**/*.mjs`) then `node --test "test/**/*.test.mjs"`. Run one file with `node --test test/<name>.test.mjs`.
 - Run `pnpm format` before pushing. `pnpm format:check` is a CI gate and is not part of `npm test`. `pnpm format:staged` is a Node helper, so it works on Windows too.
+- Rulesets scripts: `pnpm rulesets` (interactive), `pnpm rulesets:sync`, `pnpm rulesets:bulk`, `pnpm rulesets:ui`, and `pnpm rulesets:dev` (dev only: `scripts/dev-ui.mjs` restarts the UI when `src/` changes and the open page reloads itself; extra flags go after `--`, e.g. `pnpm rulesets:dev -- --port 4817`).
 - CI order (`.github/workflows/ci-check.yml`, Node 22/24): frozen install -> format check -> tests -> `node commitsmith.mjs --help` -> package.json parse -> `pnpm audit --production` -> `pnpm pack --pack-destination /tmp`.
 - `npm pack --dry-run` is the quick check for `files`/`bin`. The npm tarball excludes `action.yml`, `release/`, `docs/`, `scripts/`, and `test/`.
 
