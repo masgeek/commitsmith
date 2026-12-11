@@ -327,3 +327,17 @@ test('workflow templates run on the chosen branches and the PR plan lists the ne
   );
   assert.match(plan.body, /check \(22\), check \(24\)/);
 });
+
+test('applyPlan refuses two replacements of the same ruleset before writing anything', async () => {
+  const { applyPlan } = await import('../src/rulesets/lib.mjs');
+  const plan = [
+    { name: 'protect-develop', action: 'POST', desired: {} },
+    { name: 'protect-main', action: 'POST', desired: {} },
+  ];
+  const overlaps = [{ id: 7, name: 'old', refs: [] }];
+  // Throws before any gh call, so no network is involved.
+  assert.throws(
+    () => applyPlan('a/b', { plan, overlaps }, { overwrite: { 'protect-develop': 7, 'protect-main': 7 } }),
+    /same existing ruleset/
+  );
+});

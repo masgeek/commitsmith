@@ -462,6 +462,12 @@ export function planRulesets(repo, rulesets, defaultBranch) {
 
 // overwriteIds: ids of differently-named rulesets the caller explicitly approved replacing (PUT with our body).
 export function applyPlan(repo, { plan, overlaps }, { overwrite = {} } = {}) {
+  // Two new rulesets replacing the same existing one would overwrite each other: refuse before writing anything.
+  const adopted = plan
+    .filter((p) => p.action === 'POST' && overwrite[p.name] && overlaps.some((o) => o.id === overwrite[p.name]))
+    .map((p) => overwrite[p.name]);
+  if (new Set(adopted).size !== adopted.length)
+    throw new Error('Two rulesets cannot replace the same existing ruleset; choose one replacement per overlap.');
   const results = [];
   for (const p of plan) {
     if (p.action === 'NOOP') results.push({ name: p.name, result: 'unchanged' });

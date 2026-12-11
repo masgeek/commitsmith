@@ -243,7 +243,7 @@ async function open(r){
   if(r.applied.some(a=>a.custom))d.append(el('div',{class:'m'},'Other rulesets on this repo: '+r.applied.filter(a=>a.custom).map(a=>a.name+(a.target?' ('+a.target+')':'')).join(', ')));
 
   const boxes={},customs={};let planned=null;const stale=el('div',{class:'callout warn',hidden:true,text:'Selection changed. Run Plan again before applying.'});
-  const out=el('div');const markDirty=()=>{if(planned){planned=null;stale.hidden=false;out.replaceChildren()}};
+  const out=el('div');let ver=0;const markDirty=()=>{ver++;if(planned){planned=null;stale.hidden=false;out.replaceChildren()}};
   const tags=el('input',{type:'checkbox',checked:true,onchange:markDirty});
 
   const profSel=el('select',{title:'Apply a saved profile'},el('option',{value:'',text:'Apply profile…'}),...profiles.map(p=>el('option',{value:p.name,text:p.name})));
@@ -281,25 +281,29 @@ async function open(r){
 
   const selection=()=>{const branchChecks={};for(const b of chosen)branchChecks[b]=[...boxes[b].filter(x=>x.checked).map(x=>x.value),...customs[b].value.split(';').map(s=>s.trim()).filter(Boolean)];return{repo:r.full_name,branchChecks,tags:tags.checked}};
   const profName=el('input',{placeholder:'name (optional, auto)',size:14});
-  const planBtn=B('Plan (dry run)',btn=>busy(btn,'Planning…',async()=>{stale.hidden=true;out.replaceChildren();planned=await api('plan',selection());showPlan(planned)}),'p');
+  const planBtn=B('Plan (dry run)',btn=>busy(btn,'Planning…',async()=>{stale.hidden=true;out.replaceChildren();const sel=selection(),v=ver;const p=await api('plan',sel);
+    if(v!==ver){stale.hidden=false;return} // the choices changed while planning: this plan no longer matches them
+    planned=p;showPlan(p,sel)}),'p');
   d.append(el('div',{class:'row',style:'margin-top:14px'},planBtn,profName,B('Save as profile',btn=>busy(btn,'Saving…',async()=>{const n=profName.value.trim();const j=await api('profiles',{name:n,checks:[...new Set(Object.values(selection().branchChecks).flat())]});profiles=await api('profiles');profName.value='';toast((j.existing?'Profile already exists: "':'Saved profile "')+j.name+'"','ok')}))),stale,out);
 
-  function showPlan(p){
-    const overwrite={};out.replaceChildren();
+  function showPlan(p,sel){
+    const overwrite={};const replaceBoxes=[];out.replaceChildren();
     const t=el('table');const label={POST:['Will create','ok'],PUT:['Will update','warn'],NOOP:['No change','']};
     for(const x of p.plan){const[l,k]=label[x.action];t.append(el('tr',{},el('td',{},chip(l,k)),el('td',{text:x.name}),el('td',{class:'m',text:x.id?'id '+x.id:'new'}),el('td',{},B('Details',()=>showRulesets('Planned: '+x.name,[x.desired],'what Apply would set')))))}
     out.append(el('h3',{text:'Plan'}),t);
     if(p.skipped.length)out.append(el('div',{class:'callout warn',text:'Skipped (branch missing): '+p.skipped.join(', ')}));
     for(const o of p.overlaps){
       const c=el('div',{class:'callout warn'},el('strong',{text:'Overlap: '}),'ruleset "'+o.name+'" (id '+o.id+') also covers '+o.refs.join(', ')+'. It is left untouched unless you replace it.');
-      for(const x of p.plan.filter(x=>x.action==='POST'))c.append(el('label',{class:'c'},el('input',{type:'checkbox',onchange:e=>{e.target.checked?overwrite[x.name]=o.id:delete overwrite[x.name]}}),el('span',{text:'Replace it with '+x.name})));
+      for(const x of p.plan.filter(x=>x.action==='POST')){const cb=el('input',{type:'checkbox',onchange:e=>{
+        if(e.target.checked){for(const y of replaceBoxes)if(y.id===o.id&&y.cb!==cb){y.cb.checked=false;delete overwrite[y.name]}overwrite[x.name]=o.id}else delete overwrite[x.name]}});
+        replaceBoxes.push({cb,id:o.id,name:x.name});c.append(el('label',{class:'c'},cb,el('span',{text:'Replace it with '+x.name})))} // one replacement per overlap: two would overwrite each other
       out.append(c)}
     const changes=p.plan.filter(x=>x.action!=='NOOP').length;
     if(!changes){out.append(el('div',{class:'callout ok',text:'Everything already matches. Nothing to apply.'}));return}
     const row=el('div',{class:'row'});
     const apply=B('Apply '+changes+' change'+(changes>1?'s':'')+'…',()=>{
       row.replaceChildren(el('span',{text:'Apply to '+r.full_name+' on GitHub?'}),
-        B('Yes, apply',btn=>busy(btn,'Applying…',async()=>{const j=await api('apply',{...selection(),overwrite});await load();
+        B('Yes, apply',btn=>busy(btn,'Applying…',async()=>{const j=await api('apply',{...sel,overwrite});await load();
           out.replaceChildren(el('div',{class:'callout ok'},el('strong',{text:'Applied.'}),...j.results.map(x=>el('div',{text:'✔ '+x.name+': '+x.result})),el('div',{},gh(r.full_name+'/rules','Verify on GitHub ↗'))));
           toast('Applied rulesets to '+r.full_name,'ok');planned=null}),'d'),
         B('Cancel',()=>row.replaceChildren(apply)))},'p');
@@ -310,7 +314,7 @@ async function open(r){
   const note=el('div',{class:'m',text:'Loading applied rulesets…'});d.querySelector('.row').after(note);
   const fill=(rows,src)=>{
     const by=Object.fromEntries(rows.map(x=>[x.name,x]));const parts=[];
-    for(const b of branches){const row=by['protect-'+b];if(!row)continue;const want=new Set(row.checks);
+    for(const b of chosen){const row=by['protect-'+b];if(!row)continue;const want=new Set(row.checks);
       for(const cb of boxes[b])cb.checked=want.has(cb.value);
       const known=new Set(boxes[b].map(cb=>cb.value));customs[b].value=[...want].filter(c=>!known.has(c)).join('; ');
       parts.push('protect-'+b+' ('+row.checks.length+' check'+(row.checks.length===1?'':'s')+')')}

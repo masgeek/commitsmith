@@ -45,10 +45,30 @@ const opt = (n, d) => {
   const i = rest.indexOf(`--${n}`);
   return i >= 0 && rest[i + 1] && !rest[i + 1].startsWith('--') ? rest[i + 1] : d;
 };
+// Options that take a value; every other --flag is boolean, so the word after it is a positional (the repo).
+const VALUE_OPTIONS = new Set([
+  'bot-app-id',
+  'branches',
+  'checks',
+  'concurrency',
+  'db',
+  'exclude',
+  'include',
+  'max-age',
+  'name',
+  'only',
+  'out',
+  'owner',
+  'port',
+  'repo',
+  'repos',
+  'since',
+  'visibility',
+  'write',
+]);
 const positional = () =>
   rest.find(
-    (a, i) =>
-      !a.startsWith('--') && !(rest[i - 1]?.startsWith('--') && !/^--(no-|include|apply|yes|admin)/.test(rest[i - 1]))
+    (a, i) => !a.startsWith('--') && !(rest[i - 1]?.startsWith('--') && VALUE_OPTIONS.has(rest[i - 1].slice(2)))
   );
 
 let rl;
@@ -118,7 +138,7 @@ async function wantTags(suggestion) {
 const describeRuleset = (r) => `${r.name} (${r.target || 'ruleset'}, ${r.enforcement || '?'}, id ${r.id})`;
 
 /** Current live state of our rulesets for a repo ({develop, main, tags}); also recorded in the local DB. */
-function readLive(repo, db) {
+function readLive(repo, db, { strict = false } = {}) {
   try {
     const rows = lib.readAllRulesets(repo);
     db?.replaceApplied(repo, rows);
@@ -127,7 +147,11 @@ function readLive(repo, db) {
       console.log(`  Other rulesets already on ${repo} (not managed here): ${others.map(describeRuleset).join(', ')}`);
     return lib.summarizeLive(rows);
   } catch (e) {
-    console.log(`  (could not read current rulesets: ${String(e.stderr || e.message).split('\n')[0]})`);
+    const why = String(e.stderr || e.message).split('\n')[0];
+    // Without --checks (or a profile) --yes would keep the "current" checks; unknown current state must not become none.
+    if (strict)
+      throw new Error(`could not read the current rulesets of ${repo} (${why}); pass --checks to set them explicitly`);
+    console.log(`  (could not read current rulesets: ${why})`);
     return { develop: null, main: null, tags: false };
   }
 }
@@ -174,16 +198,19 @@ function printPlan(repo, p) {
     console.log(`  note: existing "${o.name}" (id ${o.id}) also covers ${o.refs.join(', ')}; left untouched`);
 }
 
+// Bypass settings from --bot-app-id / --no-admin-bypass, shared by the CLI plan and the web UI.
+const bypassOptions = () => ({
+  botAppId: Number.parseInt(opt('bot-app-id', String(lib.DEFAULT_BOT_APP_ID)), 10),
+  adminBypass: !flag('no-admin-bypass'),
+});
+
 async function runRepo(repo, branchChecks, db, outDir, tags = !flag('no-tags')) {
   const info = db?.repo(repo);
   const defaultBranch = info?.default_branch || lib.ghJson('api', `repos/${repo}`, '--jq', '{d: .default_branch}').d;
   const { rulesets, skipped } = lib.buildRulesets({
     branchChecks,
     tags,
-    bypass: lib.bypassActors({
-      botAppId: Number.parseInt(opt('bot-app-id', String(lib.DEFAULT_BOT_APP_ID)), 10),
-      adminBypass: !flag('no-admin-bypass'),
-    }),
+    bypass: lib.bypassActors(bypassOptions()),
     existingBranches: lib.listBranches(repo),
   });
   if (outDir) {
@@ -374,13 +401,11 @@ async function listWorkflow(db) {
 /** `rulesets delete`: remove our protect-* rulesets (or the ones named with --name) from one repo or every repo that has them. */
 async function deleteWorkflow(db) {
   const names = csv(opt('name'));
+  // --all-repos checks every cached repo live (one read each): the cache of applied rulesets is only filled on demand.
   const repos = flag('all-repos')
-    ? db
-        .repos()
-        .filter((r) => db.applied(r.full_name).some((a) => (names.length ? names.includes(a.name) : !a.custom)))
-        .map((r) => r.full_name)
+    ? db.repos().map((r) => r.full_name)
     : [opt('repo') || positional() || lib.currentRepo()];
-  if (!repos.length) return console.log('No cached repos have rulesets from this tool. Run: commitsmith rulesets sync');
+  if (!repos.length) return console.log('No cached repos. Run: commitsmith rulesets sync');
   console.log(`Deleting: ${names.length ? names.join(', ') : 'every protect-<branch> and protect-tags ruleset'}`);
 
   const plans = [];
@@ -487,7 +512,7 @@ async function main() {
     if (cmd === 'workflows') return await workflowsCommand();
 
     if (cmd === 'ui') {
-      const { url } = startUi(db, { port: Number.parseInt(opt('port', '4817'), 10), auth });
+      const { url } = startUi(db, { port: Number.parseInt(opt('port', '4817'), 10), auth, bypass: bypassOptions() });
       console.log(`Ruleset UI: ${url}\n(local only; Ctrl+C to stop)`);
       return await new Promise(() => {});
     }
@@ -533,7 +558,7 @@ async function main() {
         }
         const found = (b) => (['develop', 'main'].includes(b) ? db.checks(repo, b) : lib.discoverChecks(repo, b));
         const foundBy = Object.fromEntries(present.map((b) => [b, found(b)]));
-        const live = readLive(repo, db);
+        const live = readLive(repo, db, { strict: flag('yes') && !profile && !opt('checks') });
         const suggestion = profile ? null : await getSuggestion(repo, foundBy);
         for (const b of present) {
           const found = foundBy[b];
@@ -566,7 +591,7 @@ async function main() {
     const branchChecks = {};
     const target = branches.filter((x) => existing.includes(x));
     const discovered = Object.fromEntries(target.map((b) => [b, lib.discoverChecks(repo, b)]));
-    const live = readLive(repo, db);
+    const live = readLive(repo, db, { strict: flag('yes') && !fixed });
     if (target.length && target.every((b) => !discovered[b].length))
       console.log(
         `\nNo CI checks reported on ${target.join(', ')}. Run \`commitsmith rulesets workflows ${repo}\` to see which workflows to add first.`

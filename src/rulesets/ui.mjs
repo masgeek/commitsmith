@@ -38,9 +38,9 @@ function cleanSelection(body, db) {
   return { repo, branchChecks, tags: body.tags !== false, overwrite: body.overwrite || {} };
 }
 
-function makePlan(sel, db) {
+function makePlan(sel, db, bypassOpts = {}) {
   const r = db.repo(sel.repo);
-  const bypass = lib.bypassActors();
+  const bypass = lib.bypassActors(bypassOpts);
   const { rulesets, skipped } = lib.buildRulesets({
     branchChecks: sel.branchChecks,
     tags: sel.tags,
@@ -50,7 +50,7 @@ function makePlan(sel, db) {
   return { ...lib.planRulesets(sel.repo, rulesets, r.default_branch), skipped };
 }
 
-export function startUi(db, { port = 4817, auth = null } = {}) {
+export function startUi(db, { port = 4817, auth = null, bypass: bypassOpts = {} } = {}) {
   // --watch keeps the token stable across restarts so the open page can reconnect on its own.
   const token = process.env.RULESETS_UI_TOKEN || randomBytes(24).toString('hex');
   const boot = randomBytes(6).toString('hex');
@@ -209,10 +209,10 @@ export function startUi(db, { port = 4817, auth = null } = {}) {
         if (!ids.length || ids.some((i) => !/^[\w-]+$/.test(i))) throw new Error('no workflows selected');
         return send(200, wf.createWorkflowPr(body.repo, result, ids));
       }
-      if (route === 'POST /api/plan') return send(200, makePlan(cleanSelection(body, db), db));
+      if (route === 'POST /api/plan') return send(200, makePlan(cleanSelection(body, db), db, bypassOpts));
       if (route === 'POST /api/apply') {
         const sel = cleanSelection(body, db);
-        const plan = makePlan(sel, db);
+        const plan = makePlan(sel, db, bypassOpts);
         const results = lib.applyPlan(sel.repo, plan, { overwrite: sel.overwrite });
         db.replaceApplied(sel.repo, lib.readAllRulesets(sel.repo));
         return send(200, { results });
