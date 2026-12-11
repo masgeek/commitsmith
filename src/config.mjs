@@ -132,12 +132,18 @@ export async function loadConfig() {
   };
 
   const GITHUB_BOT = {
-    asDefault: /^(1|true|yes)$/i.test(String(process.env.COMMITSMITH_PR_AS_BOT ?? pick('prAsBot') ?? '')),
+    asDefault: false,
     token: process.env.COMMITSMITH_GH_TOKEN || '',
     appId: process.env.COMMITSMITH_GH_APP_ID || pick('githubAppId') || '',
     keyPath: process.env.COMMITSMITH_GH_APP_KEY_PATH || pick('githubAppKeyPath') || '',
     installationId: process.env.COMMITSMITH_GH_APP_INSTALLATION_ID || pick('githubAppInstallationId') || '',
   };
+  // The bot is preferred whenever one is configured (a token, or an App id + key), so PRs and releases come from it
+  // and can trigger workflows; prAsBot / COMMITSMITH_PR_AS_BOT set to false (0, no) opts out, true forces it.
+  const botSetting = String(process.env.COMMITSMITH_PR_AS_BOT ?? pick('prAsBot') ?? '').trim();
+  GITHUB_BOT.asDefault =
+    /^(1|true|yes)$/i.test(botSetting) ||
+    (botSetting === '' && Boolean(GITHUB_BOT.token || (GITHUB_BOT.appId && GITHUB_BOT.keyPath)));
 
   cached = {
     fileConfig,
