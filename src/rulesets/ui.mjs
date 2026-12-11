@@ -195,6 +195,7 @@ export function startUi(db, { port = 4817, auth = null, bypass: bypassOpts = {} 
         if (!REPO_RE.test(body.repo || '') || !db.repo(body.repo)) throw new Error('unknown repo (sync first)');
         const all = await lib.listBranchesAsync(body.repo);
         const def = db.repo(body.repo).default_branch;
+        db.upsertRepo(db.repo(body.repo), all); // keep the cached branch list current
         return send(200, { branches: all, default: def, selected: lib.defaultBranchSelection(all, def) });
       }
       if (route === 'POST /api/workflows' || route === 'POST /api/workflows/create') {

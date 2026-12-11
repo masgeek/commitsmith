@@ -206,7 +206,8 @@ export async function syncAll(
           continue;
         }
         const wanted = ['develop', 'main'].filter((b) => found[b]);
-        db.upsertRepo(r, wanted);
+        // Every branch is remembered (so any can be picked later); check names only for develop and main.
+        db.upsertRepo(r, found._branches?.length ? found._branches : wanted);
         for (const b of wanted) db.saveChecks(r.full_name, b, found[b]);
         log(`[${++done}/${todo.length}] ${r.full_name}`);
       }

@@ -183,7 +183,8 @@ export async function fetchChecksBatch(fullNames) {
     .map((n, i) => {
       const [o, r] = n.split('/');
       if (!/^[\w.-]+$/.test(o) || !/^[\w.-]+$/.test(r)) throw new Error('bad repo name ' + n);
-      return `r${i}: repository(owner: "${o}", name: "${r}") { ${BRANCHES.map(REF).join(' ')} }`;
+      // Every branch name too (first 100), so the branches can be picked later without another request.
+      return `r${i}: repository(owner: "${o}", name: "${r}") { allBranches: refs(refPrefix: "refs/heads/", first: 100) { nodes { name } } ${BRANCHES.map(REF).join(' ')} }`;
     })
     .join('\n');
   let data;
@@ -202,7 +203,7 @@ export async function fetchChecksBatch(fullNames) {
   fullNames.forEach((n, i) => {
     const repo = data?.[`r${i}`];
     if (!repo) return;
-    const res = {};
+    const res = { _branches: (repo.allBranches?.nodes || []).map((x) => x.name) };
     for (const b of BRANCHES) {
       const ref = repo[b];
       if (!ref) {

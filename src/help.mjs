@@ -555,7 +555,7 @@ export const TOPICS = {
       ],
       [
         'sync',
-        'Cache your admin repos, their branches and check names (batched GraphQL: a few requests for hundreds of repos).',
+        'Cache your admin repos, all their branches (up to 100 each) and the check names on develop and main (batched GraphQL: a few requests for hundreds of repos). The cached branches are what `bulk` and the UI offer when you pick where to apply rulesets and workflows.',
       ],
       ['bulk', 'Pick several cached repos and a saved profile, review the plan, then apply.'],
       ['ui', 'Local web UI (127.0.0.1 only, per-run token): repo list, check picker, plan and apply.'],

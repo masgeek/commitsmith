@@ -204,6 +204,13 @@ const bypassOptions = () => ({
   adminBypass: !flag('no-admin-bypass'),
 });
 
+// "develop,main +3 other", or the default branch when neither exists.
+const branchLabel = (r) => {
+  const usual = ['develop', 'main'].filter((b) => r.branches.includes(b));
+  const more = r.branches.length - usual.length;
+  return `${usual.join(',') || `no develop/main; default ${r.default_branch}`}${more > 0 ? ` +${more} other` : ''}`;
+};
+
 async function runRepo(repo, branchChecks, db, outDir, tags = !flag('no-tags')) {
   const info = db?.repo(repo);
   const defaultBranch = info?.default_branch || lib.ghJson('api', `repos/${repo}`, '--jq', '{d: .default_branch}').d;
@@ -523,11 +530,7 @@ async function main() {
       if (!all.length) return console.log('No cached repos. Run: commitsmith rulesets sync');
       const filter = (await ask('Filter repos (substring, blank = all)')).toLowerCase();
       const list = all.filter((r) => r.full_name.toLowerCase().includes(filter));
-      list.forEach((r, i) =>
-        console.log(
-          `  ${i + 1}) ${r.full_name}  [${r.branches.join(',') || `no develop/main; default branch ${r.default_branch}`}]`
-        )
-      );
+      list.forEach((r, i) => console.log(`  ${i + 1}) ${r.full_name}  [${branchLabel(r)}]`));
       const chosen = pickFrom(await ask('Repos: numbers (1,3-5), a=all, n=none'), list, (r) => r.full_name);
       if (!chosen.length) return console.log('Nothing selected.');
       // Branches for every selected repo; blank = develop and main, or the default branch when neither exists.

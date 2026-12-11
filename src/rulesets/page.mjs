@@ -234,7 +234,7 @@ $('#sync').onclick=()=>busy($('#sync'),'Syncing…',async()=>{
 async function open(r){
   cur=r;drawList();const d=$('#detail');d.replaceChildren(el('div',{class:'skel'}),el('div',{class:'skel'}),el('div',{class:'skel'}));
   let checks;try{checks=await api('checks?repo='+encodeURIComponent(r.full_name))}catch(e){d.replaceChildren(el('div',{class:'callout err',text:e.message}));return}
-  const info=await api('branches',{repo:r.full_name}).catch(()=>({branches:r.branches,selected:r.branches}));
+  const info=await api('branches',{repo:r.full_name}).catch(()=>({branches:r.branches,selected:r.branches.some(b=>['develop','main'].includes(b))?r.branches.filter(b=>['develop','main'].includes(b)):r.branches.includes(r.default_branch)?[r.default_branch]:[]}));
   let chosen=[...info.selected];
   const need=async list=>{const miss=list.filter(b=>!checks[b]);if(!miss.length)return;try{Object.assign(checks,await api('checks?repo='+encodeURIComponent(r.full_name)+'&branches='+encodeURIComponent(miss.join(',')),null))}catch(e){for(const b of miss)checks[b]=[];toast(e.message,'err')}};
   await need(chosen);
