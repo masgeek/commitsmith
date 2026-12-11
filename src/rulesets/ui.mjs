@@ -50,6 +50,9 @@ function makePlan(sel, db, bypassOpts = {}) {
   return { ...lib.planRulesets(sel.repo, rulesets, r.default_branch), skipped };
 }
 
+// Last AI workflow evaluation per repo (in memory, this run only).
+const aiWorkflows = new Map();
+
 export function startUi(db, { port = 4817, auth = null, bypass: bypassOpts = {} } = {}) {
   // --watch keeps the token stable across restarts so the open page can reconnect on its own.
   const token = process.env.RULESETS_UI_TOKEN || randomBytes(24).toString('hex');
@@ -204,7 +207,20 @@ export function startUi(db, { port = 4817, auth = null, bypass: bypassOpts = {} 
         if (branches.some((b) => !BRANCH_RE.test(b))) throw new Error('bad branch name');
         const wf = await import('./workflows.mjs');
         // The suggestions are recomputed here; the page only says which ones (by id) and which branches.
-        const result = await wf.evaluateRepo(body.repo, { branches });
+        // AI results are remembered per repo so "create" uses exactly the workflows the user reviewed.
+        let result;
+        if (route === 'POST /api/workflows/create' && body.ai) {
+          result = aiWorkflows.get(body.repo);
+          if (!result) throw new Error('evaluate with AI again: that result is no longer available');
+        } else {
+          result = await wf.evaluateRepo(body.repo, { branches });
+          if (body.ai) {
+            const probe = await (await import('../providers/index.mjs')).probeProvider();
+            if (!probe.ok) throw new Error(probe.message);
+            result = await (await import('./workflows-ai.mjs')).aiEvaluate(body.repo, result, result.branches);
+            aiWorkflows.set(body.repo, result);
+          }
+        }
         if (route === 'POST /api/workflows') return send(200, result);
         const ids = Array.isArray(body.ids) ? body.ids.map(String) : [];
         if (!ids.length || ids.some((i) => !/^[\w-]+$/.test(i))) throw new Error('no workflows selected');

@@ -339,9 +339,12 @@ export function workflowPrPlan(repo, result, ids) {
     files: picked.map((s) => ({ path: s.path, content: s.yaml, message: `👷 ci(workflows): add ${s.path}` })),
     body:
       `Adds the suggested workflows after evaluating \`${repo}\` (stack: ${result.stacks.map((s) => s.id).join(', ') || 'unknown'}; branches: ${result.branches.join(', ')}).\n\n` +
-      picked.map((s) => `- **${s.title}** (\`${s.path}\`): ${s.reason}`).join('\n') +
+      picked.map((s) => `- **${s.title}**${s.ai ? ' (AI)' : ''} (\`${s.path}\`): ${s.reason}`).join('\n') +
       (checks.length
         ? `\n\nOnce these have run, require the checks with \`commitsmith rulesets ${repo}\`: ${checks.join(', ')}.`
+        : '') +
+      (picked.some((s) => s.ai)
+        ? "\n\nWorkflows marked AI were written by a language model from this repository's files; read them closely before merging."
         : '') +
       '\n\nReview the templates before merging.',
     picked,

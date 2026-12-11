@@ -8,7 +8,7 @@
 //   commitsmith rulesets auth          check/fix the GitHub App (default identity) and gh login
 //   commitsmith rulesets exclude       list/add/rm saved exclusions (exclude add "org/*")
 //   commitsmith rulesets profile       list/save profiles (--checks "a,b"; the name is generated unless --name n)
-//   commitsmith rulesets workflows [repo]  evaluate the repo and suggest missing workflows (--branches a,b to choose where they run; --write <dir> saves the templates)
+//   commitsmith rulesets workflows [repo]  evaluate the repo and suggest missing workflows (--ai lets the model judge the codebase; --branches a,b to choose where they run; --apply opens a PR; --write <dir> saves the templates)
 //   commitsmith rulesets list [repo]   every ruleset on a repo, including ones this tool did not create (--all-repos: from the cache)
 //   commitsmith rulesets delete [repo] delete our protect-* rulesets (or --name a,b) on a repo, or --all-repos for every repo that has them
 //
@@ -31,6 +31,7 @@ import { OPTIONAL_PERMISSIONS, REQUIRED_PERMISSIONS, missingPermissions, setupAu
 import * as lib from './lib.mjs';
 import { suggestChecks } from './suggest.mjs';
 import { createWorkflowPr, evaluateRepo, fetchRepoFacts, workflowPrPlan } from './workflows.mjs';
+import { aiEvaluate } from './workflows-ai.mjs';
 
 // db.mjs (node:sqlite) and ui.mjs load lazily so other commands never touch them.
 let openDb;
@@ -322,7 +323,23 @@ async function workflowsCommand() {
     const def = lib.workflowBranchSelection(facts.branches, facts.defaultBranch);
     branches = csv(await ask(`Branches the workflows run on. Existing: ${facts.branches.join(', ')}`, def.join(',')));
   }
-  const r = await evaluateRepo(repo, { branches });
+  let r = await evaluateRepo(repo, { branches });
+  if (flag('ai')) {
+    const probe = await (await import('../providers/index.mjs')).probeProvider();
+    if (!probe.ok) console.log(`  AI unavailable: ${probe.message}`);
+    else {
+      console.log(
+        '  Asking the model to evaluate the codebase (its file list, manifests and workflows go to your model provider)...'
+      );
+      try {
+        r = await aiEvaluate(repo, r, r.branches);
+        if (r.ai.summary) console.log(`  AI: ${r.ai.summary}`);
+        for (const d of r.ai.dropped) console.log(`  AI workflow ${d.file} dropped: ${d.reason}`);
+      } catch (e) {
+        console.log(`  AI evaluation failed: ${e.message}; showing the offline suggestions.`);
+      }
+    }
+  }
   console.log(repo);
   console.log(`  stack: ${r.stacks.map((s) => s.id).join(', ') || 'nothing recognised'}`);
   console.log(`  workflows today: ${r.existing.join(', ') || 'none'}`);
@@ -330,7 +347,7 @@ async function workflowsCommand() {
   if (!r.suggestions.length) return console.log('\nNothing to suggest: the common workflows are already in place.');
   console.log('');
   for (const [i, s] of r.suggestions.entries()) {
-    console.log(`  ${i + 1}) ${s.title}  (${s.path})`);
+    console.log(`  ${i + 1}) ${s.title}${s.ai ? ' [AI]' : ''}  (${s.path})`);
     console.log(`      ${s.reason}`);
     if (s.checks.length) console.log(`      adds checks: ${s.checks.join(', ')}`);
   }

@@ -168,19 +168,21 @@ function showWorkflows(r,res0){
     const row=el('div',{class:'row'});
     for(const b of res.allBranches){const cb=el('input',{type:'checkbox',checked:sel.has(b),onchange:()=>guard(cb,async()=>{cb.checked?sel.add(b):sel.delete(b);if(!sel.size){sel.add(b);cb.checked=true;toast('Keep at least one branch.','err');return}res=await api('workflows',{repo:r.full_name,branches:[...sel]});render()})});row.append(el('label',{class:'c'},cb,el('span',{text:b})))}
     body.append(row);
+    body.append(el('div',{class:'row'},B(res.ai?'Re-evaluate with AI':'Evaluate with AI',btn=>busy(btn,'Asking the model…',async()=>{res=await api('workflows',{repo:r.full_name,branches:[...sel],ai:true});render();toast('AI evaluation ready','ok')})),el('span',{class:'m',text:res.ai?'AI evaluated the codebase. Review every workflow before creating it.':'Lets the model judge the codebase and write workflows. The file list, manifests and workflows go to your model provider.'})));
+    if(res.ai){if(res.ai.summary)body.append(el('div',{class:'callout ac',text:'AI: '+res.ai.summary}));for(const x of res.ai.dropped)body.append(el('div',{class:'callout warn',text:'AI workflow '+x.file+' dropped: '+x.reason}))}
     if(!res.suggestions.length)body.append(el('div',{class:'callout ok',text:'Nothing to suggest: the common workflows are already in place.'}));
     const boxes=[];
     for(const s of res.suggestions){
       const cb=el('input',{type:'checkbox',checked:true});boxes.push([cb,s]);
       body.append(el('div',{class:'rule'},el('span',{class:'ic','aria-hidden':'true',text:'🧩'}),el('div',{},el('label',{class:'c'},cb,el('b',{text:s.title})),el('span',{class:'m',text:s.reason}),
-        el('div',{class:'row'},chip(s.path,'ac'),...s.checks.map(c=>chip('check: '+c,'ok'))),
+        el('div',{class:'row'},chip(s.path,'ac'),s.ai?chip('AI','warn'):null,...s.checks.map(c=>chip('check: '+c,'ok'))),
         el('details',{},el('summary',{class:'m',text:'Template'}),el('pre',{class:'json',text:s.yaml}),B('Copy YAML',async()=>{await navigator.clipboard.writeText(s.yaml);toast('Copied '+s.path,'ok')})))));
     }
     const chosen=()=>boxes.filter(([cb])=>cb.checked).map(([,s])=>s);
     const normal=()=>{foot.replaceChildren(...(res.suggestions.length?[B('Create pull request…',ask,'p')]:[]),el('button',{onclick:()=>dlg.close(),text:'Close'}))};
     const ask=()=>{const c=chosen();if(!c.length){toast('Tick at least one workflow.','err');return}
       foot.replaceChildren(el('span',{text:'Open a pull request on '+r.full_name+' adding '+c.map(x=>x.path).join(', ')+'? It is created as the bot when one is configured.'}),
-        B('Yes, open it',btn=>busy(btn,'Creating…',async()=>{const j=await api('workflows/create',{repo:r.full_name,branches:[...sel],ids:c.map(x=>x.id)});
+        B('Yes, open it',btn=>busy(btn,'Creating…',async()=>{const j=await api('workflows/create',{repo:r.full_name,branches:[...sel],ids:c.map(x=>x.id),ai:Boolean(res.ai)});
           foot.replaceChildren(el('span',{text:'Opened '}),el('a',{href:j.url,target:'_blank',rel:'noopener',text:'#'+j.number+' on '+j.branch}),el('button',{onclick:()=>dlg.close(),text:'Close'}));toast('Pull request opened','ok')}),'p'),
         B('Cancel',normal))};
     normal();
