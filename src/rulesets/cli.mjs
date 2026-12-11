@@ -8,7 +8,7 @@
 //   commitsmith rulesets auth          check/fix the GitHub App (default identity) and gh login
 //   commitsmith rulesets exclude       list/add/rm saved exclusions (exclude add "org/*")
 //   commitsmith rulesets profile       list/save profiles (--checks "a,b"; the name is generated unless --name n)
-//   commitsmith rulesets workflows [repo]  evaluate the repo and suggest missing workflows (--write <dir> saves the templates)
+//   commitsmith rulesets workflows [repo]  evaluate the repo and suggest missing workflows (--branches a,b to choose where they run; --write <dir> saves the templates)
 //   commitsmith rulesets list [repo]   every ruleset on a repo, including ones this tool did not create (--all-repos: from the cache)
 //   commitsmith rulesets delete [repo] delete our protect-* rulesets (or --name a,b) on a repo, or --all-repos for every repo that has them
 //
@@ -30,7 +30,7 @@ import { isInteractive } from '../tty.mjs';
 import { OPTIONAL_PERMISSIONS, REQUIRED_PERMISSIONS, missingPermissions, setupAuth } from './auth.mjs';
 import * as lib from './lib.mjs';
 import { suggestChecks } from './suggest.mjs';
-import { evaluateRepo } from './workflows.mjs';
+import { createWorkflowPr, evaluateRepo, fetchRepoFacts, workflowPrPlan } from './workflows.mjs';
 
 // db.mjs (node:sqlite) and ui.mjs load lazily so other commands never touch them.
 let openDb;
@@ -282,20 +282,54 @@ async function authWorkflow() {
 /** `rulesets workflows [repo]`: look at the repo and suggest the workflows it lacks; --write <dir> saves the templates. */
 async function workflowsCommand() {
   const repo = opt('repo') || positional() || lib.currentRepo();
-  const r = await evaluateRepo(repo);
+  let branches = csv(opt('branches'));
+  if (!branches.length && isInteractive() && !flag('yes')) {
+    const facts = await fetchRepoFacts(repo);
+    const def = lib.workflowBranchSelection(facts.branches, facts.defaultBranch);
+    branches = csv(await ask(`Branches the workflows run on. Existing: ${facts.branches.join(', ')}`, def.join(',')));
+  }
+  const r = await evaluateRepo(repo, { branches });
   console.log(repo);
   console.log(`  stack: ${r.stacks.map((s) => s.id).join(', ') || 'nothing recognised'}`);
   console.log(`  workflows today: ${r.existing.join(', ') || 'none'}`);
+  console.log(`  run on branches: ${r.branches.join(', ')}`);
   if (!r.suggestions.length) return console.log('\nNothing to suggest: the common workflows are already in place.');
   console.log('');
-  for (const s of r.suggestions) {
-    console.log(`  + ${s.title}  (${s.path})`);
+  for (const [i, s] of r.suggestions.entries()) {
+    console.log(`  ${i + 1}) ${s.title}  (${s.path})`);
     console.log(`      ${s.reason}`);
     if (s.checks.length) console.log(`      adds checks: ${s.checks.join(', ')}`);
   }
   const dir = opt('write');
+  if (flag('apply')) {
+    // Which suggestions: --only a,b, else all with --yes, else ask.
+    let ids = opt('only') ? csv(opt('only')) : null;
+    if (!ids && !flag('yes')) {
+      const picked = pickFrom(await ask('Create which? numbers (1,3), a=all, n=none', 'a'), r.suggestions, (s) => s.id);
+      ids = picked;
+    }
+    if (ids && !ids.length) return console.log('Nothing selected.');
+    const plan = workflowPrPlan(repo, r, ids);
+    if (!plan.files.length) return console.log('No suggestion matches --only.');
+    console.log(`\nWill open a pull request into ${plan.base} adding: ${plan.files.map((f) => f.path).join(', ')}`);
+    if (!flag('yes') && !(await confirm('Open it?'))) return console.log('Not created.');
+    try {
+      const pr = createWorkflowPr(repo, r, ids);
+      console.log(`  opened ${pr.url} (branch ${pr.branch})`);
+    } catch (e) {
+      const msg = String(e.stderr || e.message).split('\n')[0];
+      console.log(`  could not open the pull request: ${msg}`);
+      console.log(
+        '  The bot needs Contents, Pull requests and Workflows write access (rulesets auth); --as-user uses your gh login instead.'
+      );
+      process.exitCode = 1;
+    }
+    return;
+  }
   if (!dir) {
-    console.log('\nSave the templates with --write <dir> (for example --write .), then review, commit and push them.');
+    console.log(
+      '\nOpen a pull request with them using --apply, or save them with --write <dir>, then review and commit.'
+    );
     return;
   }
   for (const s of r.suggestions) {
@@ -347,7 +381,7 @@ async function deleteWorkflow(db) {
         .map((r) => r.full_name)
     : [opt('repo') || positional() || lib.currentRepo()];
   if (!repos.length) return console.log('No cached repos have rulesets from this tool. Run: commitsmith rulesets sync');
-  console.log(`Deleting: ${names.length ? names.join(', ') : lib.OUR_RULESETS.join(', ')}`);
+  console.log(`Deleting: ${names.length ? names.join(', ') : 'every protect-<branch> and protect-tags ruleset'}`);
 
   const plans = [];
   for (const repo of repos) {
@@ -370,7 +404,7 @@ async function deleteWorkflow(db) {
     return console.log(
       `\n${total} ruleset(s) in ${plans.length} repo(s) would be deleted. Dry run (use --apply to delete).`
     );
-  const customNames = names.some((n) => !lib.OUR_RULESETS.includes(n));
+  const customNames = names.some((n) => !lib.isOurRuleset(n));
   if (
     !flag('yes') &&
     !(await confirm(
@@ -466,11 +500,15 @@ async function main() {
       const list = all.filter((r) => r.full_name.toLowerCase().includes(filter));
       list.forEach((r, i) =>
         console.log(
-          `  ${i + 1}) ${r.full_name}  [${r.branches.filter((b) => ['develop', 'main'].includes(b)).join(',') || 'no develop/main'}]`
+          `  ${i + 1}) ${r.full_name}  [${r.branches.join(',') || `no develop/main; default branch ${r.default_branch}`}]`
         )
       );
       const chosen = pickFrom(await ask('Repos: numbers (1,3-5), a=all, n=none'), list, (r) => r.full_name);
       if (!chosen.length) return console.log('Nothing selected.');
+      // Branches for every selected repo; blank = develop and main, or the default branch when neither exists.
+      const wantBranches = opt('branches')
+        ? csv(opt('branches'))
+        : csv(await ask('Branches to protect (blank = develop/main, else the default branch)'));
       const profiles = db.profiles();
       let profile = null;
       if (profiles.length) {
@@ -483,13 +521,22 @@ async function main() {
         console.log(`\n${repo}`);
         const info = db.repo(repo);
         const branchChecks = {};
-        const present = ['develop', 'main'].filter((x) => info.branches.includes(x));
+        const existingBranches = wantBranches.length ? lib.listBranches(repo) : info.branches;
+        const present = wantBranches.length
+          ? wantBranches.filter((b) => existingBranches.includes(b))
+          : lib.defaultBranchSelection(info.branches, info.default_branch);
+        for (const b of wantBranches.filter((b) => !existingBranches.includes(b)))
+          console.log(`  skipping ${b}: no such branch`);
+        if (!present.length) {
+          console.log('  no branch to protect here');
+          continue;
+        }
+        const found = (b) => (['develop', 'main'].includes(b) ? db.checks(repo, b) : lib.discoverChecks(repo, b));
+        const foundBy = Object.fromEntries(present.map((b) => [b, found(b)]));
         const live = readLive(repo, db);
-        const suggestion = profile
-          ? null
-          : await getSuggestion(repo, Object.fromEntries(present.map((b) => [b, db.checks(repo, b)])));
+        const suggestion = profile ? null : await getSuggestion(repo, foundBy);
         for (const b of present) {
-          const found = db.checks(repo, b);
+          const found = foundBy[b];
           branchChecks[b] = profile
             ? profile.checks.filter((c) => found.some((f) => f.name === c))
             : await chooseChecks(b, found, suggestion?.[b], live[b]);
@@ -505,12 +552,14 @@ async function main() {
     const repo = opt('repo') || positional() || lib.currentRepo();
     console.log(`Repo: ${repo}`);
     const existing = lib.listBranches(repo);
+    const defaultBranch =
+      db?.repo(repo)?.default_branch || lib.ghJson('api', `repos/${repo}`, '--jq', '{d: .default_branch}').d;
     let branches = csv(opt('branches'));
     if (!branches.length)
       branches = csv(
         await ask(
           `Branches to protect. Existing: ${existing.join(', ')}`,
-          ['develop', 'main'].filter((b) => existing.includes(b)).join(',')
+          lib.defaultBranchSelection(existing, defaultBranch).join(',')
         )
       );
     const fixed = opt('checks') ? csv(opt('checks')) : null;

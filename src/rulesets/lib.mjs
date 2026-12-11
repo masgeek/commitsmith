@@ -368,13 +368,31 @@ function refsOf(rs) {
   return rs.conditions?.ref_name?.include || [];
 }
 
-export const OUR_RULESETS = ['protect-develop', 'protect-main', 'protect-tags'];
+// Rulesets this tool creates: protect-<branch> for each protected branch, and protect-tags.
+export const OUR_RULESETS = ['protect-develop', 'protect-main', 'protect-tags']; // the usual three, for messages
+export const isOurRuleset = (name) => /^protect-.+/.test(String(name));
+
+/**
+ * Pure: the branches to protect when the user has not chosen. develop and main when they exist, otherwise the
+ * repo's default branch (if it exists); [] when nothing fits.
+ */
+export function defaultBranchSelection(existing, defaultBranch) {
+  const usual = ['develop', 'main'].filter((b) => existing.includes(b));
+  if (usual.length) return usual;
+  return defaultBranch && existing.includes(defaultBranch) ? [defaultBranch] : [];
+}
+
+/** Pure: the branches workflows should run on: the default branch first, then develop/main when they exist. */
+export function workflowBranchSelection(existing, defaultBranch) {
+  const list = [defaultBranch, ...['develop', 'main'].filter((b) => existing.includes(b))].filter(Boolean);
+  return [...new Set(list)];
+}
 
 /** Our rulesets as they exist on GitHub: [{ name, id, enforcement, checks: [context...] }]. Read-only. */
 export function readOurRulesets(repo) {
   const out = [];
   for (const e of ghJson('api', `repos/${repo}/rulesets`)) {
-    if (!OUR_RULESETS.includes(e.name)) continue;
+    if (!isOurRuleset(e.name)) continue;
     const live = ghJson('api', `repos/${repo}/rulesets/${e.id}`);
     const rule = (live.rules || []).find((r) => r.type === 'required_status_checks');
     out.push({
@@ -401,7 +419,7 @@ export function readAllRulesets(repo) {
       target: live.target,
       enforcement: live.enforcement,
       checks: (rule?.parameters?.required_status_checks || []).map((c) => c.context),
-      custom: !OUR_RULESETS.includes(e.name),
+      custom: !isOurRuleset(e.name),
     };
   });
 }
@@ -409,11 +427,12 @@ export function readAllRulesets(repo) {
 /** { develop: [checks], main: [checks], tags: boolean } from readOurRulesets(). */
 export function summarizeLive(rows) {
   const by = Object.fromEntries(rows.map((r) => [r.name, r]));
-  return {
-    develop: by['protect-develop']?.checks ?? null,
-    main: by['protect-main']?.checks ?? null,
-    tags: Boolean(by['protect-tags']),
-  };
+  const out = { develop: by['protect-develop']?.checks ?? null, main: by['protect-main']?.checks ?? null };
+  // Any other protected branch: protect-<branch> -> its checks.
+  for (const r of rows)
+    if (r.name !== 'protect-tags' && isOurRuleset(r.name)) out[r.name.slice('protect-'.length)] ??= r.checks;
+  out.tags = Boolean(by['protect-tags']);
+  return out;
 }
 
 // Plan what applying `rulesets` would do. Same-name rulesets are updated; other rulesets that cover
@@ -463,6 +482,37 @@ export function applyPlan(repo, { plan, overlaps }, { overwrite = {} } = {}) {
   return results;
 }
 
+// ---- adding files through a pull request ----
+
+const b64 = (s) => Buffer.from(s, 'utf8').toString('base64');
+
+/**
+ * Open a pull request that adds files to a repo, using the official API only: a new branch from the base branch, one
+ * commit per file (contents API), then the PR. Runs as the repo owner's token, so it is the bot by default.
+ * files: [{ path, content, message }]. Returns { url, number, branch }. Never touches an existing file.
+ */
+export function createFilesPr(repo, { files, base, branch = 'chore/add-workflows', title, body }) {
+  const baseSha = ghJson('api', `repos/${repo}/git/ref/heads/${base}`).object.sha;
+  const taken = new Set(ghJson('api', `repos/${repo}/branches?per_page=100`).map((b) => b.name));
+  let name = branch;
+  for (let i = 2; taken.has(name); i++) name = `${branch}-${i}`;
+  ghInput(`repos/${repo}/git/refs`, 'POST', { ref: `refs/heads/${name}`, sha: baseSha });
+  try {
+    for (const f of files)
+      ghInput(`repos/${repo}/contents/${f.path}`, 'PUT', { message: f.message, content: b64(f.content), branch: name });
+    const pr = ghInput(`repos/${repo}/pulls`, 'POST', { title, head: name, base, body });
+    return { url: pr.html_url, number: pr.number, branch: name };
+  } catch (e) {
+    // Leave no half-made branch behind.
+    try {
+      gh('api', `repos/${repo}/git/refs/heads/${name}`, '--method', 'DELETE');
+    } catch {
+      /* best effort */
+    }
+    throw e;
+  }
+}
+
 // ---- deleting rulesets ----
 
 /**
@@ -471,9 +521,11 @@ export function applyPlan(repo, { plan, overlaps }, { overwrite = {} } = {}) {
  * `names` may name any ruleset. Returns { targets: [{ id, name }], missing: [name] }.
  */
 export function selectForDeletion(live, names = null) {
-  const wanted = names?.length ? names : OUR_RULESETS;
   const targets = [];
   const missing = [];
+  if (!names?.length)
+    return { targets: live.filter((e) => isOurRuleset(e.name)).map((e) => ({ id: e.id, name: e.name })), missing };
+  const wanted = names;
   for (const n of wanted) {
     const hit = live.filter((e) => e.name === n);
     if (hit.length) targets.push(...hit.map((e) => ({ id: e.id, name: e.name })));

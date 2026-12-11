@@ -566,7 +566,7 @@ export const TOPICS = {
       ],
       [
         'workflows [owner/repo]',
-        'Evaluate a repo and suggest the workflows it lacks: CI for the detected stack (node, python, go, rust, java, php, ruby, .NET), CodeQL, a commit-message check, automatic releases, a Docker build check and dependabot. Already covered ones are skipped, and each suggestion lists the checks it would add so they can be required afterwards. Nothing is written to GitHub; --write <dir> saves the templates locally (--force overwrites). The UI has a Suggest workflows button.',
+        'Evaluate a repo and suggest the workflows it lacks (--branches a,b picks the branches they run on, default the default branch plus develop/main; --apply opens a pull request adding them, as the bot when one is configured; --only ci-node,codeql limits which): CI for the detected stack (node, python, go, rust, java, php, ruby, .NET), CodeQL, a commit-message check, automatic releases, a Docker build check and dependabot. Already covered ones are skipped, and each suggestion lists the checks it would add so they can be required afterwards. Without --apply nothing is written to GitHub; --write <dir> saves the templates locally (--force overwrites). The UI has a Suggest workflows button with branch and workflow pickers and a Create pull request action.',
       ],
       [
         'list [owner/repo]',
@@ -593,7 +593,10 @@ export const TOPICS = {
         'Skip the confirmation. With no --checks or --ai, keeps the checks currently applied (none if the ruleset is new).',
       ],
       ['--checks "a,b"', 'Required status checks for every branch, skipping the picker.'],
-      ['--branches develop,main', 'Branches to protect (missing ones are skipped).'],
+      [
+        '--branches develop,main',
+        'Branches to protect or run workflows on: any branch of the repo (missing ones are skipped). Default: develop and main, or the default branch when neither exists.',
+      ],
       ['--no-tags', 'Do not create protect-tags.'],
       ['--out <dir>', 'Where to write the JSON (default .github/rulesets).'],
       [

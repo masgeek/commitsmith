@@ -6,7 +6,9 @@ import * as lib from './lib.mjs';
 
 /** What the App needs on each installation (statuses is optional: it only adds commit-status check names). */
 export const REQUIRED_PERMISSIONS = { administration: 'write', checks: 'read', metadata: 'read' };
-export const OPTIONAL_PERMISSIONS = { statuses: 'read' };
+// statuses: read improves check discovery. contents, pull_requests and workflows (write) let the bot open pull requests
+// that add workflow files (`rulesets workflows --apply`).
+export const OPTIONAL_PERMISSIONS = { statuses: 'read', contents: 'write', pull_requests: 'write', workflows: 'write' };
 
 const RANK = { read: 1, write: 2, admin: 3 };
 

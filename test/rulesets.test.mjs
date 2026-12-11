@@ -79,7 +79,12 @@ test('missingPermissions flags absent or too-weak App permissions', async () => 
     'administration: write',
   ]);
   assert.deepEqual(missingPermissions({}), ['administration: write', 'checks: read', 'metadata: read']);
-  assert.deepEqual(missingPermissions({}, OPTIONAL_PERMISSIONS), ['statuses: read']);
+  assert.deepEqual(missingPermissions({}, OPTIONAL_PERMISSIONS), [
+    'statuses: read',
+    'contents: write',
+    'pull_requests: write',
+    'workflows: write',
+  ]);
 });
 
 test('ownerOfArgs finds the owner in repos/ paths only', async () => {
@@ -173,7 +178,7 @@ test('selectForDeletion targets our rulesets by default and reports the absent o
       { id: 1, name: 'protect-main' },
       { id: 2, name: 'protect-tags' },
     ],
-    missing: ['protect-develop'],
+    missing: [],
   });
   // explicit names may name any ruleset, and nothing else is touched
   assert.deepEqual(selectForDeletion(live, ['team-custom', 'nope']), {
@@ -274,4 +279,51 @@ test('suggestWorkflows detects the stack and only suggests what is missing', asy
     packageJson: '{}',
   });
   assert.deepEqual(covered.suggestions, []);
+});
+
+test('branch selection defaults to develop/main, else the default branch; workflows include the default branch', async () => {
+  const { defaultBranchSelection, workflowBranchSelection, isOurRuleset, summarizeLive } =
+    await import('../src/rulesets/lib.mjs');
+  assert.deepEqual(defaultBranchSelection(['main', 'develop', 'x'], 'main'), ['develop', 'main']);
+  assert.deepEqual(defaultBranchSelection(['master', 'x'], 'master'), ['master']);
+  assert.deepEqual(defaultBranchSelection(['x'], 'master'), []);
+  assert.deepEqual(workflowBranchSelection(['master', 'develop'], 'master'), ['master', 'develop']);
+  assert.deepEqual(workflowBranchSelection(['main'], 'main'), ['main']);
+  assert.equal(isOurRuleset('protect-release/1.x'), true);
+  assert.equal(isOurRuleset('team-rules'), false);
+  // other protected branches show up in the live summary
+  const sum = summarizeLive([
+    { name: 'protect-master', checks: ['ci'] },
+    { name: 'protect-tags', checks: [] },
+  ]);
+  assert.deepEqual([sum.master, sum.tags, sum.develop], [['ci'], true, null]);
+});
+
+test('workflow templates run on the chosen branches and the PR plan lists the new checks', async () => {
+  const { suggestWorkflows, workflowPrPlan } = await import('../src/rulesets/workflows.mjs');
+  const facts = {
+    root: ['package.json'],
+    github: [],
+    workflows: [],
+    packageJson: JSON.stringify({ scripts: { test: 'x' } }),
+    defaultBranch: 'master',
+    branches: ['master', 'develop', 'release/1.x'],
+  };
+  const r = suggestWorkflows(facts, { branches: ['master', 'release/1.x'] });
+  assert.deepEqual(r.branches, ['master', 'release/1.x']);
+  const ci = r.suggestions.find((s) => s.id === 'ci-node');
+  assert.match(ci.yaml, /pull_request:\n    branches: \["master", "release\/1.x"\]/);
+  assert.match(ci.yaml, /push:\n    branches: \["master", "release\/1.x"\]/);
+  // releases come from the default branch only
+  assert.match(r.suggestions.find((s) => s.id === 'release').yaml, /branches: \["master"\]/);
+  // no explicit choice: default branch plus develop
+  assert.deepEqual(suggestWorkflows(facts).branches, ['master', 'develop']);
+
+  const plan = workflowPrPlan('a/b', { ...r, defaultBranch: 'master' }, ['ci-node']);
+  assert.equal(plan.base, 'master');
+  assert.deepEqual(
+    plan.files.map((f) => f.path),
+    ['.github/workflows/ci.yml']
+  );
+  assert.match(plan.body, /check \(22\), check \(24\)/);
 });

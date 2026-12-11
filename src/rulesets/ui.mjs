@@ -101,6 +101,11 @@ export function startUi(db, { port = 4817, auth = null } = {}) {
         if (!db.repo(repo)) return send(404, { error: 'unknown repo' });
         const out = {};
         for (const b of ['develop', 'main']) out[b] = db.checks(repo, b);
+        // Any other branch the page asks for: read live from GitHub (only develop/main are cached by sync).
+        for (const b of (url.searchParams.get('branches') || '').split(',').filter(Boolean)) {
+          if (!BRANCH_RE.test(b)) return send(400, { error: `bad branch ${b}` });
+          if (!out[b]) out[b] = await lib.discoverChecksAsync(repo, b);
+        }
         return send(200, out);
       }
       const body = req.method === 'POST' ? await parseBody(req) : {};
@@ -186,9 +191,23 @@ export function startUi(db, { port = 4817, auth = null } = {}) {
         if (!s) throw new Error('the model returned no usable suggestion');
         return send(200, s);
       }
-      if (route === 'POST /api/workflows') {
+      if (route === 'POST /api/branches') {
         if (!REPO_RE.test(body.repo || '') || !db.repo(body.repo)) throw new Error('unknown repo (sync first)');
-        return send(200, await (await import('./workflows.mjs')).evaluateRepo(body.repo));
+        const all = await lib.listBranchesAsync(body.repo);
+        const def = db.repo(body.repo).default_branch;
+        return send(200, { branches: all, default: def, selected: lib.defaultBranchSelection(all, def) });
+      }
+      if (route === 'POST /api/workflows' || route === 'POST /api/workflows/create') {
+        if (!REPO_RE.test(body.repo || '') || !db.repo(body.repo)) throw new Error('unknown repo (sync first)');
+        const branches = Array.isArray(body.branches) ? body.branches.map(String) : [];
+        if (branches.some((b) => !BRANCH_RE.test(b))) throw new Error('bad branch name');
+        const wf = await import('./workflows.mjs');
+        // The suggestions are recomputed here; the page only says which ones (by id) and which branches.
+        const result = await wf.evaluateRepo(body.repo, { branches });
+        if (route === 'POST /api/workflows') return send(200, result);
+        const ids = Array.isArray(body.ids) ? body.ids.map(String) : [];
+        if (!ids.length || ids.some((i) => !/^[\w-]+$/.test(i))) throw new Error('no workflows selected');
+        return send(200, wf.createWorkflowPr(body.repo, result, ids));
       }
       if (route === 'POST /api/plan') return send(200, makePlan(cleanSelection(body, db), db));
       if (route === 'POST /api/apply') {

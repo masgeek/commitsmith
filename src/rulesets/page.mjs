@@ -77,6 +77,8 @@ function toast(msg,kind='info',ms=kind==='err'?9000:4500){
   const t=el('div',{class:'toast '+kind,role:kind==='err'?'alert':null,text:msg,onclick:()=>t.remove()});
   $('#toasts').append(t);setTimeout(()=>t.remove(),ms)}
 
+// Disable a control (checkbox) while an async action runs; errors become toasts.
+async function guard(elm,fn){elm.disabled=true;try{return await fn()}catch(e){toast(e.message,'err')}finally{elm.disabled=false}}
 // Run an async action on a button: disabled + spinner while it runs, errors become toasts.
 async function busy(btn,label,fn){
   const lbl=btn.querySelector('.lbl')||btn;const old=lbl.textContent;
@@ -155,20 +157,37 @@ function showDelete(r,list){
   dlg.addEventListener('close',()=>dlg.remove());dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close()});
   document.body.append(dlg);dlg.showModal()}
 
-function showWorkflows(r,res){
+function showWorkflows(r,res0){
   document.querySelector('dialog')?.remove();
-  const dlg=el('dialog',{'aria-label':'Suggested workflows'});const body=el('div',{class:'mb'});
-  body.append(el('div',{class:'m',text:'Stack: '+(res.stacks.map(s=>s.id).join(', ')||'nothing recognised')+' · workflows today: '+(res.existing.join(', ')||'none')+'. Templates are suggestions: review them, then add them to the repository yourself (nothing is written to GitHub).'}));
-  if(!res.suggestions.length)body.append(el('div',{class:'callout ok',text:'Nothing to suggest: the common workflows are already in place.'}));
-  for(const s of res.suggestions){
-    const copy=B('Copy YAML',async()=>{await navigator.clipboard.writeText(s.yaml);toast('Copied '+s.path,'ok')});
-    body.append(el('div',{class:'rule'},el('span',{class:'ic','aria-hidden':'true',text:'🧩'}),el('div',{},el('b',{text:s.title}),el('span',{class:'m',text:s.reason}),
-      el('div',{class:'row'},chip(s.path,'ac'),...s.checks.map(c=>chip('check: '+c,'ok'))),
-      el('details',{},el('summary',{class:'m',text:'Template'}),el('pre',{class:'json',text:s.yaml}),copy))));
-  }
-  dlg.append(el('div',{class:'mh'},el('h2',{text:'Suggested workflows · '+r.full_name}),el('button',{'aria-label':'Close',onclick:()=>dlg.close(),text:'✕'})),body,el('div',{class:'mf'},el('button',{onclick:()=>dlg.close(),text:'Close'})));
+  const dlg=el('dialog',{'aria-label':'Suggested workflows'});const body=el('div',{class:'mb'});const foot=el('div',{class:'mf'});
+  let res=res0,sel=new Set(res.branches);
+  const render=()=>{
+    body.replaceChildren();
+    body.append(el('div',{class:'m',text:'Stack: '+(res.stacks.map(s=>s.id).join(', ')||'nothing recognised')+' · workflows today: '+(res.existing.join(', ')||'none')+'.'}));
+    body.append(el('h3',{text:'Run on branches'}));
+    const row=el('div',{class:'row'});
+    for(const b of res.allBranches){const cb=el('input',{type:'checkbox',checked:sel.has(b),onchange:()=>guard(cb,async()=>{cb.checked?sel.add(b):sel.delete(b);if(!sel.size){sel.add(b);cb.checked=true;toast('Keep at least one branch.','err');return}res=await api('workflows',{repo:r.full_name,branches:[...sel]});render()})});row.append(el('label',{class:'c'},cb,el('span',{text:b})))}
+    body.append(row);
+    if(!res.suggestions.length)body.append(el('div',{class:'callout ok',text:'Nothing to suggest: the common workflows are already in place.'}));
+    const boxes=[];
+    for(const s of res.suggestions){
+      const cb=el('input',{type:'checkbox',checked:true});boxes.push([cb,s]);
+      body.append(el('div',{class:'rule'},el('span',{class:'ic','aria-hidden':'true',text:'🧩'}),el('div',{},el('label',{class:'c'},cb,el('b',{text:s.title})),el('span',{class:'m',text:s.reason}),
+        el('div',{class:'row'},chip(s.path,'ac'),...s.checks.map(c=>chip('check: '+c,'ok'))),
+        el('details',{},el('summary',{class:'m',text:'Template'}),el('pre',{class:'json',text:s.yaml}),B('Copy YAML',async()=>{await navigator.clipboard.writeText(s.yaml);toast('Copied '+s.path,'ok')})))));
+    }
+    const chosen=()=>boxes.filter(([cb])=>cb.checked).map(([,s])=>s);
+    const normal=()=>{foot.replaceChildren(...(res.suggestions.length?[B('Create pull request…',ask,'p')]:[]),el('button',{onclick:()=>dlg.close(),text:'Close'}))};
+    const ask=()=>{const c=chosen();if(!c.length){toast('Tick at least one workflow.','err');return}
+      foot.replaceChildren(el('span',{text:'Open a pull request on '+r.full_name+' adding '+c.map(x=>x.path).join(', ')+'? It is created as the bot when one is configured.'}),
+        B('Yes, open it',btn=>busy(btn,'Creating…',async()=>{const j=await api('workflows/create',{repo:r.full_name,branches:[...sel],ids:c.map(x=>x.id)});
+          foot.replaceChildren(el('span',{text:'Opened '}),el('a',{href:j.url,target:'_blank',rel:'noopener',text:'#'+j.number+' on '+j.branch}),el('button',{onclick:()=>dlg.close(),text:'Close'}));toast('Pull request opened','ok')}),'p'),
+        B('Cancel',normal))};
+    normal();
+  };
+  dlg.append(el('div',{class:'mh'},el('h2',{text:'Suggested workflows · '+r.full_name}),el('button',{'aria-label':'Close',onclick:()=>dlg.close(),text:'✕'})),body,foot);
   dlg.addEventListener('close',()=>dlg.remove());dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close()});
-  document.body.append(dlg);dlg.showModal()}
+  document.body.append(dlg);render();dlg.showModal()}
 
 function drawHeader(){
   $('#who').textContent='Acting as: '+(info.auth||'…');$('#who').className='chip '+(info.authKind==='user'?'warn':'ac');
@@ -215,38 +234,52 @@ $('#sync').onclick=()=>busy($('#sync'),'Syncing…',async()=>{
 async function open(r){
   cur=r;drawList();const d=$('#detail');d.replaceChildren(el('div',{class:'skel'}),el('div',{class:'skel'}),el('div',{class:'skel'}));
   let checks;try{checks=await api('checks?repo='+encodeURIComponent(r.full_name))}catch(e){d.replaceChildren(el('div',{class:'callout err',text:e.message}));return}
-  const branches=['develop','main'].filter(b=>r.branches.includes(b));
+  const info=await api('branches',{repo:r.full_name}).catch(()=>({branches:r.branches,selected:r.branches}));
+  let chosen=[...info.selected];
+  const need=async list=>{const miss=list.filter(b=>!checks[b]);if(!miss.length)return;try{Object.assign(checks,await api('checks?repo='+encodeURIComponent(r.full_name)+'&branches='+encodeURIComponent(miss.join(',')),null))}catch(e){for(const b of miss)checks[b]=[];toast(e.message,'err')}};
+  await need(chosen);
   d.replaceChildren(el('div',{class:'row'},el('h2',{style:'margin:0',text:r.full_name}),gh(r.full_name,'Open on GitHub ↗'),gh(r.full_name+'/rules','Rulesets ↗'),B('View rulesets',btn=>busy(btn,'Loading…',async()=>{const l=await api('rulesets',{repo:r.full_name});showRulesets('Rulesets on '+r.full_name,l,l.length+' on GitHub')})),B('Suggest workflows',btn=>busy(btn,'Evaluating…',async()=>{showWorkflows(r,await api('workflows',{repo:r.full_name}))})),B('Delete rulesets…',btn=>busy(btn,'Loading…',async()=>{showDelete(r,await api('rulesets',{repo:r.full_name}))}))));
   if(r.applied.some(a=>!a.custom))d.append(el('div',{class:'m'},'Applied by this tool: '+r.applied.filter(a=>!a.custom).map(a=>a.name+' ('+ago(a.applied_at)+')').join(', ')));
   if(r.applied.some(a=>a.custom))d.append(el('div',{class:'m'},'Other rulesets on this repo: '+r.applied.filter(a=>a.custom).map(a=>a.name+(a.target?' ('+a.target+')':'')).join(', ')));
-  if(!branches.length){d.append(el('div',{class:'callout warn',text:'Neither develop nor main exists here, so there is nothing to protect.'}));return}
 
   const boxes={},customs={};let planned=null;const stale=el('div',{class:'callout warn',hidden:true,text:'Selection changed. Run Plan again before applying.'});
   const out=el('div');const markDirty=()=>{if(planned){planned=null;stale.hidden=false;out.replaceChildren()}};
   const tags=el('input',{type:'checkbox',checked:true,onchange:markDirty});
 
   const profSel=el('select',{title:'Apply a saved profile'},el('option',{value:'',text:'Apply profile…'}),...profiles.map(p=>el('option',{value:p.name,text:p.name})));
-  profSel.onchange=()=>{const p=profiles.find(x=>x.name===profSel.value);if(!p)return;for(const b of branches)for(const cb of boxes[b])cb.checked=p.checks.includes(cb.value);markDirty();toast('Applied profile "'+p.name+'"','info')};
+  profSel.onchange=()=>{const p=profiles.find(x=>x.name===profSel.value);if(!p)return;for(const b of chosen)for(const cb of boxes[b])cb.checked=p.checks.includes(cb.value);markDirty();toast('Applied profile "'+p.name+'"','info')};
   const ai=el('div');
   const aiBtn=B('Suggest with AI',btn=>busy(btn,'Asking the model…',async()=>{
     ai.replaceChildren(el('div',{class:'callout ac'},el('span',{class:'spin'}),' Reading workflows and check names…'));
     try{const s=await api('suggest',{repo:r.full_name});
-      for(const b of branches)for(const cb of boxes[b])cb.checked=s[b].require.includes(cb.value);tags.checked=s.tags.protect;markDirty();
+      for(const b of chosen)if(s[b])for(const cb of boxes[b])cb.checked=s[b].require.includes(cb.value);tags.checked=s.tags.protect;markDirty();
       ai.replaceChildren(el('div',{class:'callout ok'},el('strong',{text:'AI suggestion applied to the checkboxes. Review it before planning.'}),
-        ...branches.map(b=>el('div',{text:b+': '+(s[b].require.join(', ')||'no required checks')+(s[b].reason?' — '+s[b].reason:'')+(s[b].dropped.length?' (ignored: '+s[b].dropped.join(', ')+')':'')})),
+        ...chosen.filter(b=>s[b]).map(b=>el('div',{text:b+': '+(s[b].require.join(', ')||'no required checks')+(s[b].reason?' — '+s[b].reason:'')+(s[b].dropped.length?' (ignored: '+s[b].dropped.join(', ')+')':'')})),
         el('div',{text:'tags: '+(s.tags.protect?'protect':'no protection needed')+(s.tags.workflows.length?' · tag workflows: '+s.tags.workflows.join(', '):'')+(s.tags.note?' — '+s.tags.note:'')}),
         el('div',{class:'m',text:'Workflow files and check names were sent to your configured model provider.'})));
       toast('AI suggestion ready','ok')}catch(e){ai.replaceChildren(el('div',{class:'callout err',text:e.message}));throw e}}));
   d.append(el('div',{class:'row'},profSel,aiBtn,B('Refresh checks',btn=>busy(btn,'Refreshing…',async()=>{await api('refresh',{repo:r.full_name});await load();toast('Checks refreshed','ok');open(repos.find(x=>x.full_name===r.full_name)||r)}))),ai);
 
-  for(const b of branches){
-    d.append(el('h3',{text:'Required checks · '+b}));boxes[b]=[];
-    if(!checks[b].length)d.append(el('div',{class:'m',text:'No check runs seen on this branch. Add names below, or leave empty to require none.'}));
-    for(const c of checks[b]){const cb=el('input',{type:'checkbox',value:c.name,onchange:markDirty});boxes[b].push(cb);d.append(el('label',{class:'c'},cb,el('span',{text:c.name}),c.app?chip(c.app):null))}
-    customs[b]=el('input',{placeholder:'extra check names, ; separated',oninput:markDirty,style:'width:100%;margin-top:4px'});d.append(customs[b])}
+  // Branch picker: any branch of the repo can be protected, not only develop and main.
+  const secs=el('div');
+  const renderBranches=()=>{
+    const keep={};for(const b of Object.keys(boxes))keep[b]={on:new Set(boxes[b].filter(x=>x.checked).map(x=>x.value)),extra:customs[b]?.value||''};
+    for(const b of Object.keys(boxes)){delete boxes[b];delete customs[b]}
+    secs.replaceChildren();
+    for(const b of chosen){
+      secs.append(el('h3',{text:'Required checks · '+b}));boxes[b]=[];
+      if(!checks[b].length)secs.append(el('div',{class:'m',text:'No check runs seen on this branch. Add names below, or leave empty to require none.'}));
+      for(const c of checks[b]){const cb=el('input',{type:'checkbox',value:c.name,onchange:markDirty,checked:keep[b]?keep[b].on.has(c.name):false});boxes[b].push(cb);secs.append(el('label',{class:'c'},cb,el('span',{text:c.name}),c.app?chip(c.app):null))}
+      customs[b]=el('input',{placeholder:'extra check names, ; separated',oninput:markDirty,style:'width:100%;margin-top:4px',value:keep[b]?.extra||''});secs.append(customs[b])}
+    if(!chosen.length)secs.append(el('div',{class:'callout warn',text:'No branch selected: only the tag rule (if ticked) would be applied.'}))};
+  const picker=el('div',{class:'row'});
+  for(const b of info.branches){const cb=el('input',{type:'checkbox',checked:chosen.includes(b),onchange:()=>guard(cb,async()=>{
+    if(cb.checked){await need([b]);chosen=info.branches.filter(x=>x===b||chosen.includes(x))}else chosen=chosen.filter(x=>x!==b);
+    markDirty();renderBranches()})});picker.append(el('label',{class:'c'},cb,el('span',{text:b})))}
+  d.append(el('h3',{text:'Branches to protect'}),picker,secs);renderBranches();
   d.append(el('h3',{text:'Tags'}),el('label',{class:'c'},tags,el('span',{text:'protect-tags: tags cannot be deleted, moved or overwritten'})));
 
-  const selection=()=>{const branchChecks={};for(const b of branches)branchChecks[b]=[...boxes[b].filter(x=>x.checked).map(x=>x.value),...customs[b].value.split(';').map(s=>s.trim()).filter(Boolean)];return{repo:r.full_name,branchChecks,tags:tags.checked}};
+  const selection=()=>{const branchChecks={};for(const b of chosen)branchChecks[b]=[...boxes[b].filter(x=>x.checked).map(x=>x.value),...customs[b].value.split(';').map(s=>s.trim()).filter(Boolean)];return{repo:r.full_name,branchChecks,tags:tags.checked}};
   const profName=el('input',{placeholder:'name (optional, auto)',size:14});
   const planBtn=B('Plan (dry run)',btn=>busy(btn,'Planning…',async()=>{stale.hidden=true;out.replaceChildren();planned=await api('plan',selection());showPlan(planned)}),'p');
   d.append(el('div',{class:'row',style:'margin-top:14px'},planBtn,profName,B('Save as profile',btn=>busy(btn,'Saving…',async()=>{const n=profName.value.trim();const j=await api('profiles',{name:n,checks:[...new Set(Object.values(selection().branchChecks).flat())]});profiles=await api('profiles');profName.value='';toast((j.existing?'Profile already exists: "':'Saved profile "')+j.name+'"','ok')}))),stale,out);

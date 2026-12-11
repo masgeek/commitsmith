@@ -16,6 +16,8 @@ export async function fetchRepoFacts(repo) {
   const [owner, name] = repo.split('/');
   if (!/^[\w.-]+$/.test(owner) || !/^[\w.-]+$/.test(name)) throw new Error(`bad repo: ${repo}`);
   const q = `{ repository(owner: "${owner}", name: "${name}") {
+    defaultBranchRef { name }
+    refs(refPrefix: "refs/heads/", first: 100) { nodes { name } }
     root: object(expression: "HEAD:") { ... on Tree { entries { name type } } }
     github: object(expression: "HEAD:.github") { ... on Tree { entries { name type } } }
     workflows: object(expression: "HEAD:.github/workflows") { ... on Tree { entries { name object { ... on Blob { text } } } } }
@@ -24,6 +26,8 @@ export async function fetchRepoFacts(repo) {
   const data = (await lib.ghJsonAsyncFor(owner, 'api', 'graphql', '-f', `query=${q}`)).data?.repository;
   if (!data) throw new Error(`cannot read ${repo}`);
   return {
+    defaultBranch: data.defaultBranchRef?.name || 'main',
+    branches: (data.refs?.nodes || []).map((n) => n.name),
     root: (data.root?.entries || []).map((e) => e.name),
     github: (data.github?.entries || []).map((e) => e.name),
     workflows: (data.workflows?.entries || [])
@@ -72,13 +76,14 @@ export function detectStacks({ root = [], packageJson = '' }) {
 
 // ---- templates ----
 
-const header = (name, on = 'pull_request:\n  push:\n    branches: [main, develop]') =>
-  `name: ${name}\n\non:\n${on
-    .split('\n')
-    .map((l) => '  ' + l)
-    .join('\n')}\n\npermissions:\n  contents: read\n`;
+// A YAML flow list of branch names (double quoted, so any allowed name is safe).
+export const yamlList = (branches) => `[${branches.map((b) => JSON.stringify(b)).join(', ')}]`;
 
-const nodeCi = (s) => {
+// Runs on pull requests into, and pushes to, the chosen branches.
+const header = (name, branches) =>
+  `name: ${name}\n\non:\n  pull_request:\n    branches: ${yamlList(branches)}\n  push:\n    branches: ${yamlList(branches)}\n\npermissions:\n  contents: read\n`;
+
+const nodeCi = (s, br) => {
   const run = (sc, cmd) => (s.scripts.includes(sc) ? `      - run: ${cmd}\n` : '');
   const exec = s.pm === 'npm' ? 'npm run' : `${s.pm} run`;
   const install = {
@@ -94,7 +99,7 @@ const nodeCi = (s) => {
         ? `      - uses: oven-sh/setup-bun@v2\n`
         : `      - uses: actions/setup-node@v4\n        with:\n          node-version: ${x('matrix.node')}\n          cache: ${s.pm}\n`;
   return (
-    header('CI') +
+    header('CI', br) +
     `\njobs:\n  check:\n    runs-on: ubuntu-latest\n    strategy:\n      fail-fast: false\n      matrix:\n        node: [22, 24]\n    steps:\n      - uses: actions/checkout@v4\n${setup}      - run: ${install}\n` +
     run('lint', `${exec} lint`) +
     run('typecheck', `${exec} typecheck`) +
@@ -108,66 +113,66 @@ const CI = {
   python: {
     file: 'ci.yml',
     checks: ['check'],
-    build: (s) =>
-      header('CI') +
+    build: (s, br) =>
+      header('CI', br) +
       `\njobs:\n  check:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: actions/setup-python@v5\n        with:\n          python-version: '3.12'\n          cache: pip\n      - run: python -m pip install --upgrade pip\n      - run: pip install -e . pytest || pip install -r requirements.txt pytest\n      - run: pytest\n`,
   },
   go: {
     file: 'ci.yml',
     checks: ['check'],
-    build: () =>
-      header('CI') +
+    build: (s, br) =>
+      header('CI', br) +
       `\njobs:\n  check:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: actions/setup-go@v5\n        with:\n          go-version-file: go.mod\n      - run: go vet ./...\n      - run: go test ./...\n`,
   },
   rust: {
     file: 'ci.yml',
     checks: ['check'],
-    build: () =>
-      header('CI') +
+    build: (s, br) =>
+      header('CI', br) +
       `\njobs:\n  check:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: dtolnay/rust-toolchain@stable\n        with:\n          components: clippy, rustfmt\n      - uses: Swatinem/rust-cache@v2\n      - run: cargo fmt --check\n      - run: cargo clippy --all-targets -- -D warnings\n      - run: cargo test\n`,
   },
   maven: {
     file: 'ci.yml',
     checks: ['check'],
-    build: () =>
-      header('CI') +
+    build: (s, br) =>
+      header('CI', br) +
       `\njobs:\n  check:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: actions/setup-java@v4\n        with:\n          distribution: temurin\n          java-version: '21'\n          cache: maven\n      - run: mvn -B verify\n`,
   },
   gradle: {
     file: 'ci.yml',
     checks: ['check'],
-    build: (s) =>
-      header('CI') +
+    build: (s, br) =>
+      header('CI', br) +
       `\njobs:\n  check:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: actions/setup-java@v4\n        with:\n          distribution: temurin\n          java-version: '21'\n          cache: gradle\n      - run: ${s.wrapper ? './gradlew' : 'gradle'} build\n`,
   },
   php: {
     file: 'ci.yml',
     checks: ['check'],
-    build: () =>
-      header('CI') +
+    build: (s, br) =>
+      header('CI', br) +
       `\njobs:\n  check:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: shivammathur/setup-php@v2\n        with:\n          php-version: '8.3'\n          tools: composer\n      - run: composer install --no-interaction --prefer-dist\n      - run: composer test --if-present\n`,
   },
   ruby: {
     file: 'ci.yml',
     checks: ['check'],
-    build: () =>
-      header('CI') +
+    build: (s, br) =>
+      header('CI', br) +
       `\njobs:\n  check:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: ruby/setup-ruby@v1\n        with:\n          bundler-cache: true\n      - run: bundle exec rake\n`,
   },
   dotnet: {
     file: 'ci.yml',
     checks: ['check'],
-    build: () =>
-      header('CI') +
+    build: (s, br) =>
+      header('CI', br) +
       `\njobs:\n  check:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: actions/setup-dotnet@v4\n        with:\n          dotnet-version: 8.x\n      - run: dotnet build --nologo\n      - run: dotnet test --no-build --nologo\n`,
   },
 };
 
-const codeqlYaml = (langs) =>
-  `name: CodeQL\n\non:\n  pull_request:\n  push:\n    branches: [main]\n  schedule:\n    - cron: '0 6 * * 1'\n\njobs:\n  analyze:\n    runs-on: ubuntu-latest\n    permissions:\n      contents: read\n      security-events: write\n    strategy:\n      fail-fast: false\n      matrix:\n        language: [${langs.join(', ')}]\n    steps:\n      - uses: actions/checkout@v4\n      - uses: github/codeql-action/init@v3\n        with:\n          languages: ${x('matrix.language')}\n          build-mode: none\n      - uses: github/codeql-action/analyze@v3\n`;
+const codeqlYaml = (langs, br) =>
+  `name: CodeQL\n\non:\n  pull_request:\n    branches: ${yamlList(br)}\n  push:\n    branches: ${yamlList(br)}\n  schedule:\n    - cron: '0 6 * * 1'\n\njobs:\n  analyze:\n    runs-on: ubuntu-latest\n    permissions:\n      contents: read\n      security-events: write\n    strategy:\n      fail-fast: false\n      matrix:\n        language: [${langs.join(', ')}]\n    steps:\n      - uses: actions/checkout@v4\n      - uses: github/codeql-action/init@v3\n        with:\n          languages: ${x('matrix.language')}\n          build-mode: none\n      - uses: github/codeql-action/analyze@v3\n`;
 
-const commitLintYaml = () =>
-  `name: Commit messages\n\non:\n  pull_request:\n\npermissions:\n  contents: read\n\njobs:\n  commits:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n        with:\n          fetch-depth: 0\n      - uses: masgeek/commitsmith@main # pin a tag or SHA in real projects\n`;
+const commitLintYaml = (br) =>
+  `name: Commit messages\n\non:\n  pull_request:\n    branches: ${yamlList(br)}\n\npermissions:\n  contents: read\n\njobs:\n  commits:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n        with:\n          fetch-depth: 0\n      - uses: masgeek/commitsmith@main # pin a tag or SHA in real projects\n`;
 
 const dependabotYaml = (stacks, hasDocker) => {
   const eco = {
@@ -190,11 +195,11 @@ const dependabotYaml = (stacks, hasDocker) => {
   return `version: 2\nupdates:\n${list.map(block).join('')}`;
 };
 
-const dockerYaml = () =>
-  `name: Docker build\n\non:\n  pull_request:\n  push:\n    branches: [main]\n\npermissions:\n  contents: read\n\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: docker/setup-buildx-action@v3\n      - uses: docker/build-push-action@v6\n        with:\n          context: .\n          push: false\n          cache-from: type=gha\n          cache-to: type=gha,mode=max\n`;
+const dockerYaml = (br) =>
+  `name: Docker build\n\non:\n  pull_request:\n    branches: ${yamlList(br)}\n  push:\n    branches: ${yamlList(br)}\n\npermissions:\n  contents: read\n\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: docker/setup-buildx-action@v3\n      - uses: docker/build-push-action@v6\n        with:\n          context: .\n          push: false\n          cache-from: type=gha\n          cache-to: type=gha,mode=max\n`;
 
-const releaseYaml = () =>
-  `name: Release\n\non:\n  push:\n    branches: [main]\n\npermissions:\n  contents: write\n\njobs:\n  release:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n        with:\n          fetch-depth: 0\n      - uses: masgeek/commitsmith/release@main # tags the next version from conventional commits and publishes a GitHub Release\n`;
+const releaseYaml = (br) =>
+  `name: Release\n\non:\n  push:\n    branches: ${yamlList(br)}\n\npermissions:\n  contents: write\n\njobs:\n  release:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n        with:\n          fetch-depth: 0\n      - uses: masgeek/commitsmith/release@main # tags the next version from conventional commits and publishes a GitHub Release\n`;
 
 /**
  * Pure: what is missing. `facts` is { root, github, workflows: [{name, text}], packageJson }.
@@ -202,8 +207,14 @@ const releaseYaml = () =>
  * carries the path to write it to and the check names it would report. A suggestion is skipped when an existing
  * workflow already covers it.
  */
-export function suggestWorkflows(facts) {
+export function suggestWorkflows(facts, { branches } = {}) {
   const { root = [], github = [], workflows = [] } = facts;
+  const known = facts.branches || [];
+  const def = facts.defaultBranch || 'main';
+  // Where the workflows run: the chosen branches, else the default branch plus develop/main when they exist.
+  const br = branches?.length ? branches : lib.workflowBranchSelection(known, def);
+  // Releases come from one branch: the default one when it is selected, otherwise the first selected.
+  const releaseBr = [br.includes(def) ? def : br[0]];
   const all = workflows.map((w) => w.text).join('\n');
   const on = (re) => re.test(all);
   const stacks = detectStacks(facts);
@@ -245,7 +256,7 @@ export function suggestWorkflows(facts) {
       file: stacks.filter((o) => CI[o.id]).length > 1 ? `ci-${s.id}.yml` : t.file,
       reason: `${s.id} project detected but no pull-request workflow builds or tests it.`,
       checks: t.checks,
-      yaml: t.build(s),
+      yaml: t.build(s, br),
     });
   }
 
@@ -257,7 +268,7 @@ export function suggestWorkflows(facts) {
       file: 'codeql.yml',
       reason: `Static security analysis for ${langs.join(', ')}; free for public repositories.`,
       checks: langs.map((l) => `analyze (${l})`),
-      yaml: codeqlYaml(langs),
+      yaml: codeqlYaml(langs, br),
     });
   }
 
@@ -268,7 +279,7 @@ export function suggestWorkflows(facts) {
       file: 'commits.yml',
       reason: 'No workflow checks commit messages; this one lints every commit offline (no model).',
       checks: ['commits'],
-      yaml: commitLintYaml(),
+      yaml: commitLintYaml(br),
     });
   }
 
@@ -283,7 +294,7 @@ export function suggestWorkflows(facts) {
       file: 'release.yml',
       reason: 'Nothing creates tags or GitHub Releases; this derives the next version from conventional commits.',
       checks: [],
-      yaml: releaseYaml(),
+      yaml: releaseYaml(releaseBr),
     });
   }
 
@@ -294,7 +305,7 @@ export function suggestWorkflows(facts) {
       file: 'docker.yml',
       reason: 'A Dockerfile exists but nothing verifies that it builds.',
       checks: ['build'],
-      yaml: dockerYaml(),
+      yaml: dockerYaml(br),
     });
   }
 
@@ -315,10 +326,37 @@ export function suggestWorkflows(facts) {
       ),
     });
   }
-  return { stacks, existing: workflows.map((w) => w.name), suggestions: out };
+  return { stacks, branches: br, existing: workflows.map((w) => w.name), suggestions: out };
+}
+
+/** The PR title/body/files for a set of suggestions, and the base branch. Pure. */
+export function workflowPrPlan(repo, result, ids) {
+  const picked = result.suggestions.filter((s) => !ids || ids.includes(s.id));
+  const checks = picked.flatMap((s) => s.checks);
+  return {
+    base: result.defaultBranch,
+    title: `👷 ci(workflows): add ${picked.map((s) => s.id).join(', ')}`,
+    files: picked.map((s) => ({ path: s.path, content: s.yaml, message: `👷 ci(workflows): add ${s.path}` })),
+    body:
+      `Adds the suggested workflows after evaluating \`${repo}\` (stack: ${result.stacks.map((s) => s.id).join(', ') || 'unknown'}; branches: ${result.branches.join(', ')}).\n\n` +
+      picked.map((s) => `- **${s.title}** (\`${s.path}\`): ${s.reason}`).join('\n') +
+      (checks.length
+        ? `\n\nOnce these have run, require the checks with \`commitsmith rulesets ${repo}\`: ${checks.join(', ')}.`
+        : '') +
+      '\n\nReview the templates before merging.',
+    picked,
+  };
+}
+
+/** Open the pull request for the picked suggestions (as the bot when one is configured). Returns { url, number, branch }. */
+export function createWorkflowPr(repo, result, ids) {
+  const plan = workflowPrPlan(repo, result, ids);
+  if (!plan.files.length) throw new Error('nothing selected');
+  return lib.createFilesPr(repo, plan);
 }
 
 /** Facts from GitHub, then suggestions. */
-export async function evaluateRepo(repo) {
-  return suggestWorkflows(await fetchRepoFacts(repo));
+export async function evaluateRepo(repo, { branches } = {}) {
+  const facts = await fetchRepoFacts(repo);
+  return { ...suggestWorkflows(facts, { branches }), allBranches: facts.branches, defaultBranch: facts.defaultBranch };
 }
