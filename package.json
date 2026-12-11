@@ -45,6 +45,11 @@
     "standup": "node commitsmith.mjs --standup",
     "lint-commits": "node commitsmith.mjs --lint-commits",
     "release-notes": "node commitsmith.mjs --release-notes",
+    "rulesets": "node commitsmith.mjs rulesets",
+    "rulesets:sync": "node commitsmith.mjs rulesets sync",
+    "rulesets:bulk": "node commitsmith.mjs rulesets bulk",
+    "rulesets:ui": "node commitsmith.mjs rulesets ui",
+    "rulesets:dev": "node scripts/dev-ui.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "format:staged": "node scripts/format-staged.mjs",
@@ -63,7 +68,7 @@
     "semver": "^7.8.6"
   },
   "devDependencies": {
-    "prettier": "^3.10.1"
+    "prettier": "^3.10.2"
   },
   "keywords": [
     "git",

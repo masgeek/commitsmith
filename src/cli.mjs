@@ -70,6 +70,9 @@ export async function run() {
   if (helpRequested || helpCommand) return printHelp(args);
   if (versionRequested) return printVersion();
 
+  // Repository-protection tooling has its own options and needs no model, config or git repo.
+  if (args[0] === 'rulesets') return (await import('./rulesets/cli.mjs')).runRulesetsMode(args.slice(1));
+
   // Refuse anything the selected command would otherwise ignore: unknown
   // options, options meant for another mode, conflicting modes, stray words.
   const problems = [...argErrors.map((e) => e.message), ...validateFlags(args)];

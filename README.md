@@ -1070,6 +1070,9 @@ src/
   modes/
     single.mjs, split.mjs, group.mjs, split-hunks.mjs, check.mjs,
     release-notes.mjs, init.mjs, use.mjs, interactive-stage.mjs   one per CLI mode (plus the staging prompt)
+  rulesets/
+    cli.mjs                  `commitsmith rulesets` (sync, bulk, ui, exclude, profile)
+    lib.mjs, db.mjs, ui.mjs  gh/GraphQL access + plan/apply, node:sqlite cache, local web UI
 scripts/
   check-syntax.mjs          node --check over the entry point and every src/**/*.mjs file
 test/
@@ -1121,6 +1124,57 @@ A manual alternative is `pnpm version patch` (or `minor`/`major`) followed by
 > _existing_ package, so the very first release has to be published
 > manually with a token before Trusted Publishing can be configured on
 > npmjs.com for this package.
+
+---
+
+## Branch and tag protection (`commitsmith rulesets`)
+
+A global install (`npm i -g @masgeek/commitsmith`) includes `commitsmith rulesets`, which generates GitHub rulesets from the check names a repo actually reports, so it works for any language or workflow naming. It uses only the official GitHub API, works from any directory when you name the repo, and **acts as your GitHub App bot by default** (the one `commitsmith init github` sets up): each installation has its own rate limit, separate from your personal one. With no App configured it falls back to your `gh` login (`--as-user` forces that, `--as-bot` requires the bot).
+
+```bash
+commitsmith rulesets auth           # check the App (installations, permissions) and gh login; offers to fix them
+commitsmith rulesets [owner/repo]   # interactive, one repo (default: current repo)
+commitsmith rulesets sync           # cache your admin repos, branches and check names
+commitsmith rulesets bulk           # pick repos + a profile, review the plan, apply
+commitsmith rulesets ui             # local web UI on 127.0.0.1:4817
+commitsmith rulesets profile --checks "check (22),check (24)"   # saves it; the name (check-22+check-24) is generated
+commitsmith rulesets workflows [owner/repo]     # evaluate the repo and suggest missing workflows (--write <dir> saves them)
+commitsmith rulesets list [owner/repo]          # every ruleset on a repo, including ones not created by this tool
+commitsmith rulesets delete [owner/repo]        # remove protect-develop/main/tags (dry run until --apply)
+```
+
+- The App needs repository permissions Administration: write, Checks: read and Metadata: read (Commit statuses: read is optional) and must be installed on each owner you manage. `rulesets auth` shows the installations, flags missing permissions, links to the install and permissions pages, and offers to run `commitsmith init github` or `gh auth login` when something is not set up. Tokens stay in memory and reach `gh` only through `GH_TOKEN` in the child environment. `COMMITSMITH_GH_TOKEN` (a bot account token) also works.
+- `--ai` (and the UI's "Suggest with AI" button) asks your configured model which checks are worth requiring. It reads the repo's workflow files and the check names GitHub reported, and prefers deterministic build/test/lint checks that run on pull requests over release, deploy, post-merge or review-bot jobs. It can only choose names GitHub actually reported, so it cannot require a check that never runs. It also lists the tag or release workflows and says whether tags need protection (status checks cannot be required on tags; the bot bypass keeps release automation working). Suggestions are the picker defaults, and with `--yes` they are applied as is. Workflow files and check names are sent to your model provider, through the secret guard; use a local Ollama to keep them on your machine. Reading workflow files needs the App's Contents: read permission; without it the model works from check names alone.
+- Produces `protect-develop`, `protect-main` (no deletion or force push; PR required with 1 approval, resolved
+  conversations and merge commits only; chosen status checks, up to date) and `protect-tags` (tags immutable).
+  Bypass: the bot app (`--bot-app-id`, default 1328520) always, repo Admins on pull requests only
+  (`--no-admin-bypass` removes that).
+- Checks come from recent check runs on each branch. Pick none and the status-check rule is dropped; a check
+  that never runs is never required. Branches that do not exist are skipped.
+- `sync` uses only the official GitHub API through `gh`: one GraphQL query lists your repos and another fetches 20 repos at a time (branches plus check names), so 300 repos cost roughly 20 requests against the separate GraphQL quota instead of thousands of REST calls. It stops cleanly and prints the reset time if a limit is hit. `--max-age <minutes>` skips recently synced repos, `--force` overrides, `--concurrency` sets parallel batches (default 3). The UI sync skips repos fresher than 10 minutes.
+- `sync --repos active` (default) caches only non-archived repos and drops archived ones from the cache;
+  `--repos all` includes archived repos. The UI has the same Active/All selector next to Sync, plus a Show: active/all/archived view filter (the CLI equivalent is `bulk --repos active|all|archived`).
+- `sync --since 6m` (also `30d`, `2w`, `1y` or a date like `2026-06-01`) keeps only repos with a push in that window (GitHub's last-push time, any branch, so PR-only or issue-only activity does not count). Cached repos that fall outside it are dropped. The UI has a matching "Pushed in …" selector.
+- `sync` caches **public repos only** by default, because rulesets on private repositories need a paid GitHub plan (Pro, Team or Enterprise; organizations depend on the organization's plan). `--visibility all` or `private` changes that, and the UI has a Public/Private selector. A public-only sync also drops private repos from the cache.
+- Filter repos with `sync --exclude "org/*,repo" --include "me/*" --skip-forks`, or save permanent exclusions
+  with `exclude add "org/*"` (`exclude rm`, `exclude` to list). Patterns are globs over `owner/name`; a bare
+  name matches any owner. Excluded repos are dropped from the cache. The UI has the same exclusion list, and
+  each repo links to its GitHub page and rulesets page. Opening a repo pre-ticks the checks that are already applied (from the local database at once, then verified against GitHub), `View rulesets` opens a dialog with every ruleset on the repo (applies-to refs, each rule in plain language, bypass actors, raw JSON), and each plan row has a `Details` button that shows what Apply would set. The CLI shows the currently applied checks as the picker default, and `--yes` without `--checks` keeps them.
+- **Profile names are automatic.** `profile --checks "a,b"` and the UI's "Save as profile" derive the name from the checks (`check (22)` + `check (24)` becomes `check-22+check-24`; long lists are shortened with a count and short hash). Saving the same checks again reuses the existing profile, a name taken by different checks gets `-2`, and `--name` (or typing a name in the UI) still overrides it.
+- **Workflow suggestions.** `rulesets workflows [owner/repo]` (and the UI's `Suggest workflows` button) reads the repo's root files, `.github` and existing workflows, detects the stack (Node with its package manager and scripts, Python, Go, Rust, Maven/Gradle, PHP, Ruby, .NET) and lists what is missing: CI for that stack, CodeQL, a commit-message check, automatic releases from conventional commits, a Docker build check for repos with a Dockerfile, and dependabot. A suggestion is skipped when a workflow already covers it, and each one names the status checks it would add, so after it has run you can require them with the rulesets. The analysis is offline and deterministic. `--branches a,b` (or the branch ticks in the UI) chooses which branches the workflows run on; the default is the default branch plus develop and main when they exist, and releases always come from one branch. Nothing is written to GitHub until you ask: `--apply` opens a pull request adding the selected workflows (`--only ci-node,codeql` limits which, `--yes` skips the prompts), created through the contents and pull request APIs on a new `chore/add-workflows` branch and never touching an existing file. `--write <dir>` saves the templates locally instead (existing files are kept unless `--force`). The interactive run points you here when a branch reports no checks. Review the templates before merging.
+- **AI evaluation.** `rulesets workflows --ai` (and the UI's `Evaluate with AI` button) lets your configured model judge the codebase: it receives the repo's file list (shallow-first, vendored folders skipped), a few manifests (`package.json`, `pyproject.toml`, `go.mod`, `Dockerfile`, ...), the existing workflows and the offline suggestions, then adds workflows the code needs and drops offline suggestions that do not fit. Repo content is treated as untrusted data and every workflow the model writes is validated before it is offered: a safe file name that does not exist yet, a top-level read-only `permissions` block, no `pull_request_target`, no `secrets.*`, no `curl | sh`, and only pinned actions from a short allowlist of official owners (`actions`, `github`, `docker`, ...). Rejected ones are listed with the reason. AI workflows are marked `[AI]`, and a pull request that includes one says so. The file list, manifests and workflows are sent to your model provider (through the secret guard); use a local Ollama to keep them on your machine.
+- **Branches are tracked during sync.** The same batched GraphQL query that reads check names also lists each repo's branches (up to 100), so `bulk` shows them (`develop,main +3 other`) and the UI offers them without extra work; opening a repo in the UI refreshes its list from GitHub. Check names are still cached only for develop and main.
+- **Branch selection.** Rulesets are not limited to develop and main: `--branches` (or the picker in the UI, which lists every branch) protects any branch, creating `protect-<branch>`. With no choice the default is develop and main, or the repo's default branch when neither exists. Checks for branches other than develop and main are read live from GitHub, because `sync` only caches those two. Every `protect-*` ruleset counts as this tool's own, so `delete` without `--name` removes them all.
+- **The bot is preferred.** `rulesets` acts as your GitHub App bot whenever one is configured, including for the workflow pull request, so the PR can trigger workflows (pull requests made with the default `GITHUB_TOKEN` do not). The bot needs Contents, Pull requests and Workflows write access for that (`rulesets auth` lists what is missing); otherwise it falls back to your gh login, or use `--as-user`. The main CLI does the same: `--pr --create`, `--release --github` and `--release-tags` now use the bot automatically when credentials are configured (an App id and key, or `COMMITSMITH_GH_TOKEN`); set `prAsBot: false` or `COMMITSMITH_PR_AS_BOT=0` to opt out.
+- **Existing rulesets are loaded too.** Whenever a repo is opened in the UI, or read by the interactive, `bulk` or `list` commands, every ruleset on it is loaded from GitHub and cached, not only `protect-*`. The others are marked as not managed by this tool: the UI shows a `+N other` chip and lists them, the CLI prints them, and they are never changed (only reported as overlaps, or deleted if you name them).
+- **Deleting rulesets:** `rulesets delete [owner/repo]` removes `protect-develop`, `protect-main` and `protect-tags` from a repo (default: the current one). `--name a,b` deletes rulesets with those names instead, which may be any ruleset on the repo; `--all-repos` covers every cached repo that has our rulesets. It lists what would be deleted and stops there until `--apply`, then asks once for confirmation (`--yes` skips it). Other rulesets are never touched unless you name them. In the UI, `Delete rulesets…` on a repo lists its rulesets (ours pre-ticked, others unticked and marked), asks for a second confirmation, and the server re-checks that each id still exists on that repo. Deletion cannot be undone; the local database is refreshed from GitHub afterwards.
+- Everything is a dry run until `--apply`. The plan shows POST/PUT/NOOP per ruleset; differently named rulesets
+  covering the same refs are reported and left alone (the UI can replace one on request).
+- The cache is a SQLite file at `rulesets.db` in the commitsmith config directory (the same place as `state.json`) (`--db` or `RULESETS_DB` to
+  change). The UI binds to localhost only and requires a per-run token.
+- JSON is written to `.github/rulesets/` (`--out`) so it can also be imported through the GitHub UI.
+
+See `commitsmith help rulesets` for every option.
 
 ---
 

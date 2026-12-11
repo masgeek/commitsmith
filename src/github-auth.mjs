@@ -44,7 +44,7 @@ export function parseGitHubRemote(url) {
   return m ? { owner: m[1], repo: m[2] } : null;
 }
 
-async function githubApi(path, jwt, method = 'GET') {
+export async function githubApi(path, jwt, method = 'GET') {
   const res = await fetch(`${API}${path}`, {
     method,
     headers: {
