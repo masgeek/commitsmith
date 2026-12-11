@@ -544,7 +544,7 @@ export const TOPICS = {
     summary: 'generate and apply GitHub branch and tag protection rulesets',
     usage: [
       'commitsmith rulesets [owner/repo]',
-      'commitsmith rulesets auth | sync | bulk | ui | exclude | profile | list | delete [options]',
+      'commitsmith rulesets auth | sync | bulk | ui | exclude | profile | list | workflows | delete [options]',
     ],
     description:
       'Builds protect-develop, protect-main and protect-tags rulesets from the check names a repository actually reports, so it works for any language or workflow naming. Branches get no deletion or force push, a pull request with 1 approval, resolved conversations, merge commits only and your chosen status checks; tags become immutable. Everything is a dry run until --apply, and rulesets under other names that cover the same refs are reported, never changed. Acts as your GitHub App bot by default (its own rate limit per installation; set it up with `commitsmith rulesets auth`), falling back to your gh login, and uses only the official GitHub API; needs Administration access on the repositories. Works outside a git repository when you name one.',
@@ -563,6 +563,10 @@ export const TOPICS = {
       [
         'profile [--checks "a,b" [--name n]]',
         'List or save reusable sets of required checks. The name is generated from the checks (check-22+check-24) unless --name is given; saving the same checks again reuses the profile.',
+      ],
+      [
+        'workflows [owner/repo]',
+        'Evaluate a repo and suggest the workflows it lacks: CI for the detected stack (node, python, go, rust, java, php, ruby, .NET), CodeQL, a commit-message check, automatic releases, a Docker build check and dependabot. Already covered ones are skipped, and each suggestion lists the checks it would add so they can be required afterwards. Nothing is written to GitHub; --write <dir> saves the templates locally (--force overwrites). The UI has a Suggest workflows button.',
       ],
       [
         'list [owner/repo]',

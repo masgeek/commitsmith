@@ -155,6 +155,21 @@ function showDelete(r,list){
   dlg.addEventListener('close',()=>dlg.remove());dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close()});
   document.body.append(dlg);dlg.showModal()}
 
+function showWorkflows(r,res){
+  document.querySelector('dialog')?.remove();
+  const dlg=el('dialog',{'aria-label':'Suggested workflows'});const body=el('div',{class:'mb'});
+  body.append(el('div',{class:'m',text:'Stack: '+(res.stacks.map(s=>s.id).join(', ')||'nothing recognised')+' · workflows today: '+(res.existing.join(', ')||'none')+'. Templates are suggestions: review them, then add them to the repository yourself (nothing is written to GitHub).'}));
+  if(!res.suggestions.length)body.append(el('div',{class:'callout ok',text:'Nothing to suggest: the common workflows are already in place.'}));
+  for(const s of res.suggestions){
+    const copy=B('Copy YAML',async()=>{await navigator.clipboard.writeText(s.yaml);toast('Copied '+s.path,'ok')});
+    body.append(el('div',{class:'rule'},el('span',{class:'ic','aria-hidden':'true',text:'🧩'}),el('div',{},el('b',{text:s.title}),el('span',{class:'m',text:s.reason}),
+      el('div',{class:'row'},chip(s.path,'ac'),...s.checks.map(c=>chip('check: '+c,'ok'))),
+      el('details',{},el('summary',{class:'m',text:'Template'}),el('pre',{class:'json',text:s.yaml}),copy))));
+  }
+  dlg.append(el('div',{class:'mh'},el('h2',{text:'Suggested workflows · '+r.full_name}),el('button',{'aria-label':'Close',onclick:()=>dlg.close(),text:'✕'})),body,el('div',{class:'mf'},el('button',{onclick:()=>dlg.close(),text:'Close'})));
+  dlg.addEventListener('close',()=>dlg.remove());dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close()});
+  document.body.append(dlg);dlg.showModal()}
+
 function drawHeader(){
   $('#who').textContent='Acting as: '+(info.auth||'…');$('#who').className='chip '+(info.authKind==='user'?'warn':'ac');
   const applied=repos.filter(r=>r.applied.some(a=>!a.custom)).length;
@@ -201,7 +216,7 @@ async function open(r){
   cur=r;drawList();const d=$('#detail');d.replaceChildren(el('div',{class:'skel'}),el('div',{class:'skel'}),el('div',{class:'skel'}));
   let checks;try{checks=await api('checks?repo='+encodeURIComponent(r.full_name))}catch(e){d.replaceChildren(el('div',{class:'callout err',text:e.message}));return}
   const branches=['develop','main'].filter(b=>r.branches.includes(b));
-  d.replaceChildren(el('div',{class:'row'},el('h2',{style:'margin:0',text:r.full_name}),gh(r.full_name,'Open on GitHub ↗'),gh(r.full_name+'/rules','Rulesets ↗'),B('View rulesets',btn=>busy(btn,'Loading…',async()=>{const l=await api('rulesets',{repo:r.full_name});showRulesets('Rulesets on '+r.full_name,l,l.length+' on GitHub')})),B('Delete rulesets…',btn=>busy(btn,'Loading…',async()=>{showDelete(r,await api('rulesets',{repo:r.full_name}))}))));
+  d.replaceChildren(el('div',{class:'row'},el('h2',{style:'margin:0',text:r.full_name}),gh(r.full_name,'Open on GitHub ↗'),gh(r.full_name+'/rules','Rulesets ↗'),B('View rulesets',btn=>busy(btn,'Loading…',async()=>{const l=await api('rulesets',{repo:r.full_name});showRulesets('Rulesets on '+r.full_name,l,l.length+' on GitHub')})),B('Suggest workflows',btn=>busy(btn,'Evaluating…',async()=>{showWorkflows(r,await api('workflows',{repo:r.full_name}))})),B('Delete rulesets…',btn=>busy(btn,'Loading…',async()=>{showDelete(r,await api('rulesets',{repo:r.full_name}))}))));
   if(r.applied.some(a=>!a.custom))d.append(el('div',{class:'m'},'Applied by this tool: '+r.applied.filter(a=>!a.custom).map(a=>a.name+' ('+ago(a.applied_at)+')').join(', ')));
   if(r.applied.some(a=>a.custom))d.append(el('div',{class:'m'},'Other rulesets on this repo: '+r.applied.filter(a=>a.custom).map(a=>a.name+(a.target?' ('+a.target+')':'')).join(', ')));
   if(!branches.length){d.append(el('div',{class:'callout warn',text:'Neither develop nor main exists here, so there is nothing to protect.'}));return}

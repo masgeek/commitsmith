@@ -8,6 +8,7 @@
 //   commitsmith rulesets auth          check/fix the GitHub App (default identity) and gh login
 //   commitsmith rulesets exclude       list/add/rm saved exclusions (exclude add "org/*")
 //   commitsmith rulesets profile       list/save profiles (--checks "a,b"; the name is generated unless --name n)
+//   commitsmith rulesets workflows [repo]  evaluate the repo and suggest missing workflows (--write <dir> saves the templates)
 //   commitsmith rulesets list [repo]   every ruleset on a repo, including ones this tool did not create (--all-repos: from the cache)
 //   commitsmith rulesets delete [repo] delete our protect-* rulesets (or --name a,b) on a repo, or --all-repos for every repo that has them
 //
@@ -29,6 +30,7 @@ import { isInteractive } from '../tty.mjs';
 import { OPTIONAL_PERMISSIONS, REQUIRED_PERMISSIONS, missingPermissions, setupAuth } from './auth.mjs';
 import * as lib from './lib.mjs';
 import { suggestChecks } from './suggest.mjs';
+import { evaluateRepo } from './workflows.mjs';
 
 // db.mjs (node:sqlite) and ui.mjs load lazily so other commands never touch them.
 let openDb;
@@ -277,6 +279,39 @@ async function authWorkflow() {
   }
 }
 
+/** `rulesets workflows [repo]`: look at the repo and suggest the workflows it lacks; --write <dir> saves the templates. */
+async function workflowsCommand() {
+  const repo = opt('repo') || positional() || lib.currentRepo();
+  const r = await evaluateRepo(repo);
+  console.log(repo);
+  console.log(`  stack: ${r.stacks.map((s) => s.id).join(', ') || 'nothing recognised'}`);
+  console.log(`  workflows today: ${r.existing.join(', ') || 'none'}`);
+  if (!r.suggestions.length) return console.log('\nNothing to suggest: the common workflows are already in place.');
+  console.log('');
+  for (const s of r.suggestions) {
+    console.log(`  + ${s.title}  (${s.path})`);
+    console.log(`      ${s.reason}`);
+    if (s.checks.length) console.log(`      adds checks: ${s.checks.join(', ')}`);
+  }
+  const dir = opt('write');
+  if (!dir) {
+    console.log('\nSave the templates with --write <dir> (for example --write .), then review, commit and push them.');
+    return;
+  }
+  for (const s of r.suggestions) {
+    const target = join(dir, s.path);
+    mkdirSync(join(target, '..'), { recursive: true });
+    try {
+      writeFileSync(target, s.yaml, { flag: flag('force') ? 'w' : 'wx' });
+      console.log(`  wrote ${target}`);
+    } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+      console.log(`  kept ${target} (exists; --force overwrites)`);
+    }
+  }
+  console.log('\nOnce merged and run, the new checks can be required: commitsmith rulesets ' + repo);
+}
+
 /** `rulesets list [repo]`: every ruleset on a repo, ours and others (loaded from GitHub and cached); --all-repos prints the cache. */
 async function listWorkflow(db) {
   if (flag('all-repos')) {
@@ -415,6 +450,7 @@ async function main() {
 
     if (cmd === 'delete') return await deleteWorkflow(db);
     if (cmd === 'list') return await listWorkflow(db);
+    if (cmd === 'workflows') return await workflowsCommand();
 
     if (cmd === 'ui') {
       const { url } = startUi(db, { port: Number.parseInt(opt('port', '4817'), 10), auth });
@@ -482,6 +518,10 @@ async function main() {
     const target = branches.filter((x) => existing.includes(x));
     const discovered = Object.fromEntries(target.map((b) => [b, lib.discoverChecks(repo, b)]));
     const live = readLive(repo, db);
+    if (target.length && target.every((b) => !discovered[b].length))
+      console.log(
+        `\nNo CI checks reported on ${target.join(', ')}. Run \`commitsmith rulesets workflows ${repo}\` to see which workflows to add first.`
+      );
     const suggestion = fixed ? null : await getSuggestion(repo, discovered);
     for (const b of target) {
       console.log(`\n${b}:`);
@@ -500,7 +540,9 @@ async function main() {
 
 /** Entry point for `commitsmith rulesets …`; argv is everything after the word "rulesets". */
 export async function runRulesetsMode(argv) {
-  cmd = ['sync', 'bulk', 'ui', 'profile', 'exclude', 'auth', 'delete', 'list'].includes(argv[0]) ? argv[0] : null;
+  cmd = ['sync', 'bulk', 'ui', 'profile', 'exclude', 'auth', 'delete', 'list', 'workflows'].includes(argv[0])
+    ? argv[0]
+    : null;
   rest = cmd ? argv.slice(1) : argv;
   ({ openDb, syncAll } = await import('./db.mjs'));
   ({ startUi } = await import('./ui.mjs'));

@@ -186,6 +186,10 @@ export function startUi(db, { port = 4817, auth = null } = {}) {
         if (!s) throw new Error('the model returned no usable suggestion');
         return send(200, s);
       }
+      if (route === 'POST /api/workflows') {
+        if (!REPO_RE.test(body.repo || '') || !db.repo(body.repo)) throw new Error('unknown repo (sync first)');
+        return send(200, await (await import('./workflows.mjs')).evaluateRepo(body.repo));
+      }
       if (route === 'POST /api/plan') return send(200, makePlan(cleanSelection(body, db), db));
       if (route === 'POST /api/apply') {
         const sel = cleanSelection(body, db);

@@ -231,3 +231,47 @@ test('the cache remembers rulesets that are not ours, flagged as custom', async 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('suggestWorkflows detects the stack and only suggests what is missing', async () => {
+  const { suggestWorkflows, detectStacks } = await import('../src/rulesets/workflows.mjs');
+  const stacks = detectStacks({
+    root: ['package.json', 'pnpm-lock.yaml', 'Dockerfile'],
+    packageJson: JSON.stringify({ scripts: { test: 'x', lint: 'y', build: 'z' } }),
+  });
+  assert.deepEqual(stacks[0], {
+    id: 'node',
+    pm: 'pnpm',
+    scripts: ['test', 'lint', 'build'],
+    codeql: 'javascript-typescript',
+  });
+
+  const bare = suggestWorkflows({
+    root: ['package.json', 'pnpm-lock.yaml', 'Dockerfile'],
+    github: [],
+    workflows: [],
+    packageJson: JSON.stringify({ scripts: { test: 'x', lint: 'y' } }),
+  });
+  const ids = bare.suggestions.map((s) => s.id);
+  assert.deepEqual(ids, ['ci-node', 'codeql', 'commit-lint', 'release', 'docker', 'dependabot']);
+  const ci = bare.suggestions[0];
+  assert.deepEqual(ci.checks, ['check (22)', 'check (24)']);
+  assert.match(ci.yaml, /pnpm install --frozen-lockfile/);
+  assert.match(ci.yaml, /pnpm run lint/);
+  assert.doesNotMatch(ci.yaml, /run build/); // no build script, so no build step
+  assert.ok(ci.yaml.includes('node-version: ' + '$' + '{{ matrix.node }}'));
+  assert.equal(bare.suggestions.at(-1).path, '.github/dependabot.yml');
+
+  // existing workflows and config cover their suggestions
+  const covered = suggestWorkflows({
+    root: ['package.json', 'pnpm-lock.yaml'],
+    github: ['dependabot.yml'],
+    workflows: [
+      { name: 'ci.yml', text: 'on: pull_request\njobs:\n  a:\n    steps:\n      - run: pnpm test' },
+      { name: 'codeql.yml', text: 'uses: github/codeql-action/init@v3' },
+      { name: 'c.yml', text: 'uses: masgeek/commitsmith@main' },
+      { name: 'r.yml', text: 'uses: masgeek/commitsmith/release@main' },
+    ],
+    packageJson: '{}',
+  });
+  assert.deepEqual(covered.suggestions, []);
+});
