@@ -128,8 +128,71 @@ const SECTIONS = [
 ];
 const HIDDEN_BY_DEFAULT = new Set(['ci', 'test', 'style', 'chore']);
 
-const entry = (c, withSha = true) =>
-  `- ${c.scope ? `**${c.scope}:** ` : ''}${c.description}${withSha && c.sha ? ` (${c.sha.slice(0, 7)})` : ''}`;
+const entry = (c, withSha = true) => {
+  const shas = c.shas?.length ? c.shas : c.sha ? [c.sha] : [];
+  const refs = withSha && shas.length > 0 ? ` (${shas.map((s) => s.slice(0, 7)).join(', ')})` : '';
+  return `- ${c.scope ? `**${c.scope}:** ` : ''}${c.description}${refs}`;
+};
+
+/** The entries a section would list: not hidden by default (unless `all`) — breaking ones always. */
+export function visibleForChangelog(items, all = false) {
+  return items.filter((c) => all || c.breaking || !HIDDEN_BY_DEFAULT.has(c.type));
+}
+
+const STOP = new Set(['the', 'and', 'for', 'with', 'from', 'into', 'add', 'adds', 'fix', 'fixes', 'update', 'use']);
+const words = (text) =>
+  new Set(
+    String(text)
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length > 2 && !STOP.has(w))
+  );
+
+/** Breaking-change notes without repeats (ignoring case, spacing and a trailing period). */
+export function uniqueNotes(notes) {
+  const seen = new Set();
+  return notes.filter((n) => {
+    const k = String(n).toLowerCase().replace(/\s+/g, ' ').replace(/[.]+$/, '').trim();
+    return k && !seen.has(k) && seen.add(k);
+  });
+}
+
+/** Whether two descriptions are about the same thing (shared words, ignoring filler). */
+export function similarDescriptions(a, b) {
+  const x = words(a);
+  const y = words(b);
+  if (x.size === 0 || y.size === 0) return String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+  let shared = 0;
+  for (const w of x) if (y.has(w)) shared++;
+  if (shared < Math.min(2, x.size, y.size)) return false;
+  return shared / Math.min(x.size, y.size) >= 0.75 || shared / (x.size + y.size - shared) >= 0.6;
+}
+
+/**
+ * Merges entries of the same type and scope whose descriptions are about the same thing into one
+ * entry that lists every commit. Order is kept (first occurrence wins); breaking is sticky.
+ */
+export function combineSimilar(items) {
+  const out = [];
+  for (const c of items) {
+    const shas = c.shas?.length ? c.shas : c.sha ? [c.sha] : [];
+    const into = out.find(
+      (o) =>
+        o.type === c.type &&
+        o.scope.toLowerCase() === c.scope.toLowerCase() &&
+        o.breaking === c.breaking &&
+        similarDescriptions(o.description, c.description)
+    );
+    if (!into) {
+      out.push({ ...c, shas: [...shas], notes: [...(c.notes ?? [])] });
+      continue;
+    }
+    for (const s of shas) if (!into.shas.includes(s)) into.shas.push(s);
+    into.notes = uniqueNotes([...into.notes, ...(c.notes ?? [])]);
+    if (c.description.length > into.description.length) into.description = c.description;
+  }
+  return out;
+}
 
 /**
  * Markdown changelog section for a release: breaking changes first (with their
@@ -150,8 +213,10 @@ export function isChangelogBookkeeping(classified) {
   );
 }
 
-export function formatChangelogSection({ version, date, commits, all = false }) {
-  const classified = commits.map(classifyCommit).filter((c) => !isChangelogBookkeeping(c));
+export function formatChangelogSection({ version, date, commits, all = false, combine = false, entries = null }) {
+  // `entries` are ready-made (already combined or rewritten by the model); otherwise classify the commits.
+  let classified = entries ?? commits.map(classifyCommit).filter((c) => !isChangelogBookkeeping(c));
+  if (combine && !entries) classified = combineSimilar(classified);
   const lines = [version ? `## [${version}] - ${date}` : '## [Unreleased]'];
 
   const breaking = classified.filter((c) => c.breaking);

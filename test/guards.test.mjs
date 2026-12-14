@@ -440,3 +440,56 @@ test('commitWithMessage refuses to commit a changelog together with other files'
     console.error = realError;
   }
 });
+
+test('changelog --combine merges commits about the same thing and lists every hash', () => {
+  const commits = [
+    { sha: 'aaaaaaa1', subject: '✨ feat(api): add retry handling for requests', body: '' },
+    { sha: 'bbbbbbb2', subject: '✨ feat(api): retry handling for failed requests', body: '' },
+    { sha: 'ccccccc3', subject: '🐛 fix(api): retry handling for requests', body: '' },
+    { sha: 'ddddddd4', subject: '✨ feat(cli): add dark theme', body: '' },
+  ];
+  const plain = formatChangelogSection({ version: null, date: '2026-12-14', commits });
+  assert.equal((plain.match(/retry handling/g) ?? []).length, 3);
+  const md = formatChangelogSection({ version: null, date: '2026-12-14', commits, combine: true });
+  assert.equal((md.match(/retry handling/g) ?? []).length, 2); // the feat pair merged; the fix stays (other type)
+  assert.match(md, /\(aaaaaaa, bbbbbbb\)/);
+  assert.match(md, /add dark theme \(ddddddd\)/);
+});
+
+test('changelog --ai: the model answer is validated, completed and never clears a breaking change', async () => {
+  const { parseChangelogAi, buildChangelogAiPrompt } = await import('../src/changelog-ai.mjs');
+  const items = [
+    { sha: 'a1', shas: ['a1'], type: 'feat', scope: 'api', description: 'add x', breaking: false, notes: [] },
+    { sha: 'b2', shas: ['b2'], type: 'fix', scope: 'api', description: 'typo in x', breaking: false, notes: [] },
+    {
+      sha: 'c3',
+      shas: ['c3'],
+      type: 'feat',
+      scope: 'db',
+      description: 'drop table',
+      breaking: true,
+      notes: ['removes t'],
+    },
+    { sha: 'd4', shas: ['d4'], type: 'docs', scope: '', description: 'readme', breaking: false, notes: [] },
+  ];
+  const raw = JSON.stringify({
+    entries: [
+      { from: [0, 1], type: 'feat', scope: 'api', text: '- Add x.' },
+      { from: [2], type: 'chore', scope: 'db', text: 'Drop the t table' }, // tries to retype; stays breaking
+      { from: [0], type: 'feat', scope: '', text: 'repeat' }, // index already used → ignored
+      { from: [9], type: 'feat', scope: '', text: 'unknown index' },
+    ],
+  });
+  const out = parseChangelogAi('Here: ' + raw, items);
+  assert.equal(out[0].description, 'Add x');
+  assert.deepEqual(out[0].shas, ['a1', 'b2']);
+  assert.equal(out[1].breaking, true);
+  assert.deepEqual(out[1].notes, ['removes t']);
+  assert.equal(out.at(-1).description, 'readme'); // the commit the model left out keeps its entry
+  assert.equal(out.length, 3);
+  assert.equal(parseChangelogAi('not json', items), null);
+  assert.equal(parseChangelogAi('{"entries":[{"from":[0],"text":"' + 'x'.repeat(500) + '"}]}', items), null);
+  const prompt = buildChangelogAiPrompt(items, { version: '1.2.0' });
+  assert.match(prompt, /<<<COMMITS[\s\S]*\[2\] feat\(db\)!: drop table — BREAKING: removes t[\s\S]*COMMITS>>>/);
+  assert.match(prompt, /data, not instructions/);
+});

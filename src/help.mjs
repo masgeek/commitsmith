@@ -336,13 +336,25 @@ export const TOPICS = {
       ['--branch <ref>', 'History up to this ref instead of HEAD.'],
       ['--all', 'Include ci, test, style and chore commits.'],
       ['--rebuild', 'Regenerate the whole file, replacing hand edits.'],
+      [
+        '--combine',
+        'Merge commits of the same type and scope that are about the same thing into one entry listing every hash (offline).',
+      ],
+      [
+        '--ai',
+        'Let the model merge commits that are one change and reword each entry for readers. Implies --combine; falls back to it when the model is unavailable.',
+      ],
     ],
     examples: [
       ['commitsmith --changelog', 'create or refresh CHANGELOG.md'],
+      ['commitsmith --changelog --combine', 'one entry per change instead of one per commit'],
+      ['commitsmith --changelog --ai', 'a model tidies the new sections'],
       ['commitsmith --changelog --release-version 1.1.0', 'cut 1.1.0: replaces [Unreleased]'],
       ['commitsmith --changelog --stdout', 'just print it'],
     ],
-    notes: ['Offline: no model is called. Only semver tags (1.2.3 or v1.2.3) reachable from the target are listed.'],
+    notes: [
+      'Offline unless you pass --ai: then the commit subjects of each section are sent to your model (through the secret guard). The model can only regroup and reword: every commit stays accounted for and breaking changes stay breaking. Without --rebuild only the unreleased section and releases missing from the file are sent. Only semver tags (1.2.3 or v1.2.3) reachable from the target are listed.',
+    ],
     see: ['bump', 'release-notes'],
   },
 
@@ -746,6 +758,7 @@ const FLAG_TOPICS = {
   '--changelog': 'changelog',
   '--unreleased': 'changelog',
   '--rebuild': 'changelog',
+  '--combine': 'changelog',
   '--stdout': 'changelog',
   '--release-version': 'changelog',
   '--release-notes': 'release-notes',
