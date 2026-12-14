@@ -70,7 +70,9 @@ export async function chooseFromRef({
 } = {}) {
   if (explicit) return explicit;
   if (!interactive) return '';
-  const tags = listVersionTags(target).slice(0, 8);
+  // Every version tag, not just those reachable from `target`: releases are tagged on main, which a develop
+  // or feature checkout does not contain, so the newest tags would be missing.
+  const tags = listVersionTags(target, { merged: false }).slice(0, 8);
   const choice = await clack.select({
     message,
     options: [
