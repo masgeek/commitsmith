@@ -1,23 +1,19 @@
 name: BumpVersion
 
-# After CI succeeds on main, tag and release with the user's fork of the tag
+# Called by ci-check.yml once its checks pass on a push to main (so the job runs on
+# refs/heads/main; a workflow_run job runs on the default branch, develop, which
+# the tag action would not accept as a release branch). Tag and release with the user's fork of the tag
 # action. It reads the commit messages itself — gitmoji-prefixed conventional
 # commits, 💥 / `type!:` / `BREAKING CHANGE:` for major, feat → minor, fix and
 # other code changes → patch — and skips the release when only docs, tests, CI,
 # style or chore commits landed (default_bump: false). No AI involved.
 on:
-  workflow_run:
-    workflows: ['CI']
-    types:
-      - completed
-    branches:
-      - main
-  workflow_dispatch:
+  workflow_call:
+  workflow_dispatch: # run it on main (Run workflow → Branch: main)
 
 jobs:
   bump-tag-version:
     runs-on: ubuntu-24.04
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     permissions:
       contents: write
     concurrency:
@@ -39,17 +35,14 @@ jobs:
         uses: masgeek/github-tag-action@release
         with:
           github_token: ${{ steps.app-token.outputs.token }}
-          commit_sha: ${{ github.event.workflow_run.head_sha || github.sha }}
+          commit_sha: ${{ github.sha }}
           tag_prefix: ''
           create_annotated_tag: true
           default_bump: 'false' # nothing releasable (docs/ci/chore only) → no tag
           default_prerelease_bump: 'false' # nothing releasable (docs/ci/chore only) → no tag
           gitmoji: true # understand ✨ feat(x): … and 💥 breaking commits
           extended_release_rules: true # also: accessibility/removal → minor; security/refactor/build → patch
-          # A workflow_run job runs on the default branch (develop) whatever branch CI ran for, and the action's
-          # default pre_release_branches is "develop" — which made every GitHub Release a pre-release. These are
-          # the real releases, so develop counts as a release branch and none is a pre-release branch.
-          release_branches: 'main,develop'
+          release_branches: 'main'
           pre_release_branches: ''
           fetch_all_tags: true
           create_release: true # GitHub Release with the changelog as its body
