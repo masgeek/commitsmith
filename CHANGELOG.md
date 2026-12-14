@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+_No notable changes._
+
+## [4.2.1] - 2026-12-14
+
 ### 🐛 Bug fixes
 
 - **ci:** let the release workflow tag from develop again (10eb099)
