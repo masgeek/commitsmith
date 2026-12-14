@@ -128,7 +128,15 @@ const SECTIONS = [
 ];
 const HIDDEN_BY_DEFAULT = new Set(['ci', 'test', 'style', 'chore']);
 
+const refsOf = (shas) => (shas.length > 0 ? ` (${shas.map((s) => s.slice(0, 7)).join(', ')})` : '');
+
 const entry = (c, withSha = true) => {
+  // Related commits of one scope: the scope on one line, each change as its own sub-bullet.
+  if (c.parts?.length > 1) {
+    return [`- **${c.scope}:**`, ...c.parts.map((p) => `  - ${p.description}${withSha ? refsOf(p.shas) : ''}`)].join(
+      '\n'
+    );
+  }
   const shas = c.shas?.length ? c.shas : c.sha ? [c.sha] : [];
   const refs = withSha && shas.length > 0 ? ` (${shas.map((s) => s.slice(0, 7)).join(', ')})` : '';
   return `- ${c.scope ? `**${c.scope}:** ` : ''}${c.description}${refs}`;
@@ -193,6 +201,7 @@ export function combineSimilar(items) {
           (o) =>
             same(o) &&
             c.scope &&
+            !c.breaking &&
             relatedDescriptions(o.description, c.description) &&
             o.description.length + c.description.length < 200
         );
@@ -201,13 +210,17 @@ export function combineSimilar(items) {
       out.push({ ...c, shas: [...shas], notes: [...(c.notes ?? [])] });
       continue;
     }
-    for (const s of shas) if (!into.shas.includes(s)) into.shas.push(s);
-    into.notes = uniqueNotes([...into.notes, ...(c.notes ?? [])]);
-    if (duplicate) {
-      if (c.description.length > into.description.length) into.description = c.description;
-    } else {
-      into.description = `${into.description}; ${c.description}`;
+    if (related) {
+      into.parts ??= [{ description: into.description, shas: [...into.shas] }];
+      into.parts.push({ description: c.description, shas: [...shas] });
+    } else if (into.parts) {
+      const part = into.parts.find((p) => similarDescriptions(p.description, c.description)) ?? into.parts[0];
+      for (const sha of shas) if (!part.shas.includes(sha)) part.shas.push(sha);
+    } else if (c.description.length > into.description.length) {
+      into.description = c.description;
     }
+    for (const sha of shas) if (!into.shas.includes(sha)) into.shas.push(sha);
+    into.notes = uniqueNotes([...into.notes, ...(c.notes ?? [])]);
   }
   return out;
 }

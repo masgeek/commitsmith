@@ -338,7 +338,7 @@ export const TOPICS = {
       ['--rebuild', 'Regenerate the whole file, replacing hand edits.'],
       [
         '--combine',
-        'Merge commits of the same type and scope that are about the same thing into one entry listing every hash; related ones worded differently share one line, joined with "; " (offline).',
+        'Merge commits of the same type and scope that are about the same thing into one entry listing every hash; related ones worded differently become sub-bullets under their scope (offline).',
       ],
       [
         '--ai',

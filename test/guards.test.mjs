@@ -511,7 +511,7 @@ test('changelog --combine puts related commits of one scope on a single line', (
     { sha: 'e000005', subject: 'feat(updates): default update checks to every 3 hours', body: '' },
   ];
   const md = formatChangelogSection({ version: null, date: '2026-12-14', commits, combine: true });
-  assert.equal((md.match(/^- /gm) ?? []).length, 3);
-  assert.match(md, /\*\*tray:\*\* .*; .* \(a000001, b000002\)/);
-  assert.match(md, /\*\*logging:\*\* .*; .* \(c000003, d000004\)/);
+  assert.equal((md.match(/^- /gm) ?? []).length, 3); // three top-level bullets, related ones nested
+  assert.match(md, /- \*\*tray:\*\*\n {2}- set the Updater.*\(a000001\)\n {2}- edit shared log.*\(b000002\)/);
+  assert.match(md, /- \*\*logging:\*\*\n {2}- add MaxFileCount.*\(c000003\)\n {2}- global log rotation.*\(d000004\)/);
 });
