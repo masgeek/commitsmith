@@ -675,7 +675,10 @@ export const TOPICS = {
     description:
       'Precedence: environment variable > config file > OS keychain (API key only) > built-in default. The config file is a cosmiconfig-style "commitsmith" config (.commitsmithrc.json, a "commitsmith" key in package.json, …) or your global config. A project config replaces the global one, except commitRules, ticket and GitHub App keys, which fall back to it.',
     options: [
-      ['COMMITSMITH_PROVIDER', 'ollama (default) | ollama-cloud | openai | anthropic | groq'],
+      [
+        'COMMITSMITH_PROVIDER',
+        'ollama (default) | ollama-cloud | openai | anthropic | groq | openrouter | gemini | mistral | deepseek',
+      ],
       ['COMMITSMITH_MODEL / _HOST / _API_KEY', 'model, API host and key (keychain is used when no key is set)'],
       ['COMMITSMITH_MAX_DIFF / _TIMEOUT_MS', 'characters of diff sent (6000) and request timeout (60000)'],
       ['COMMITSMITH_GROUP_MAX_DIFF_PER_FILE', 'per-file diff budget in --group (1200)'],

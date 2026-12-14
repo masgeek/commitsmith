@@ -524,3 +524,18 @@ test('groq is a first-class provider with its own host, default model and picker
   assert.ok(DEFAULT_MODELS.groq);
   assert.ok(PROVIDER_OPTIONS.some((o) => o.value === 'groq'));
 });
+
+test('OpenAI-compatible providers all have a host, a default model and a picker entry', async () => {
+  const { OPENAI_COMPATIBLE, ALLOWED_PROVIDERS, DEFAULT_HOSTS, DEFAULT_MODELS } = await import('../src/config.mjs');
+  const { PROVIDER_OPTIONS } = await import('../src/provider-options.mjs');
+  for (const p of ['openai', 'groq', 'openrouter', 'gemini', 'mistral', 'deepseek']) {
+    assert.ok(OPENAI_COMPATIBLE.has(p) && ALLOWED_PROVIDERS.has(p), p);
+    assert.match(DEFAULT_HOSTS[p], /^https:\/\//, p);
+    assert.ok(DEFAULT_MODELS[p], p);
+    assert.ok(
+      PROVIDER_OPTIONS.some((o) => o.value === p),
+      p
+    );
+  }
+  assert.ok(!OPENAI_COMPATIBLE.has('anthropic'));
+});
