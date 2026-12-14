@@ -252,6 +252,7 @@ export const TOPICS = {
     ],
     examples: [['commitsmith --lint-commits --from origin/main', 'what a PR check runs']],
     notes: [
+      'On a terminal, with no --from, it asks where the range starts (default: the default branch); --from skips the question. CI is never asked.',
       'Exit 1 when any message fails. The repository ships a ready-made GitHub Action (action.yml) that runs this on pull requests — see the README.',
       'Fix failures with: commitsmith --reword.',
     ],
@@ -274,6 +275,7 @@ export const TOPICS = {
     ],
     examples: [['commitsmith hook install --pre-push', 'install all three hooks']],
     notes: [
+      'On a terminal, `hook install` without --pre-push asks which hooks to install (pre-commit and commit-msg preselected). The pre-commit hook also refuses a changelog staged together with other files.',
       'Hooks do nothing when `commitsmith` is not on your PATH. Bypass once with `git commit --no-verify`.',
       'They respect core.hooksPath.',
     ],
@@ -308,7 +310,10 @@ export const TOPICS = {
       ['commitsmith --bump --tag --push', 'create the tag and push it to origin'],
       ['commitsmith --bump --tag --push --github', 'tag, push and publish the GitHub Release'],
     ],
-    notes: ['Nothing is committed; nothing is pushed unless you pass --tag --push.'],
+    notes: [
+      'On a terminal (not with --json, -y, --apply or --tag) it asks which branch to look at and where to count from; --branch and --from skip the questions. --apply and --tag always act on your checkout.',
+      'Nothing is committed; nothing is pushed unless you pass --tag --push.',
+    ],
     see: ['changelog', 'release-notes'],
   },
 
@@ -388,6 +393,7 @@ export const TOPICS = {
       ['commitsmith --release -y --push --github', 'cut and publish a release'],
     ],
     notes: [
+      'On a terminal it asks which version to release and whether to push and create the GitHub Release; --release-version, --push and --github answer those up front.',
       'If your repository already tags releases in CI (for example on every merge to main), use --bump or --changelog instead so the two do not collide.',
       'Offline unless --push or --github is used; no model is called.',
     ],
@@ -419,6 +425,7 @@ export const TOPICS = {
       ['commitsmith --release-tags --all', 'preview a backfill of every tag without a release'],
     ],
     notes: [
+      'On a terminal it asks which branch’s tags to use and which of several candidate tags to publish; --branch and -y skip the questions.',
       'Needs the gh CLI. Only tags already on origin qualify (the release is created with --verify-tag); unpushed ones are listed with the push command.',
     ],
     see: ['bump', 'release', 'changelog'],
@@ -444,7 +451,7 @@ export const TOPICS = {
       ['commitsmith --standup', 'since the last working day'],
       ['commitsmith --standup --since "1 week ago" --all-branches --copy', 'a weekly summary, copied'],
     ],
-    notes: [],
+    notes: ['On a terminal, with no --since, it asks for the period (last working day by default).'],
     see: ['release-notes'],
   },
 
@@ -493,6 +500,7 @@ export const TOPICS = {
       ['commitsmith --pr --dry-run', 'preview without the create menu'],
     ],
     notes: [
+      'On a terminal it asks which branch to open the pull request against (the default branch preselected); --base skips the question.',
       'If a PR is already open for the branch it is updated, not duplicated. It never force-pushes.',
       'Needs the GitHub CLI (`gh auth login`). A ticket in the branch name adds a "Refs:" line.',
     ],
@@ -508,7 +516,10 @@ export const TOPICS = {
       'Walks you through choosing a provider (Ollama, Ollama Cloud, OpenAI, Anthropic), host and model — with a live model list — and saves it to a project .commitsmithrc.json or your global config. API keys can go to the OS keychain.',
     options: [],
     examples: [['commitsmith init', 'first-time setup']],
-    notes: ['A project config replaces your global one entirely, so give it its own provider and model.'],
+    notes: [
+      'It asks where to save first and preselects the values already configured there; re-running updates only the provider settings and keeps every other key.',
+      'A project config replaces your global one entirely, so give it its own provider and model.',
+    ],
     see: ['init github', 'use', 'doctor', 'config'],
   },
 

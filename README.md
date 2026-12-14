@@ -26,9 +26,9 @@ templates or config-loading machinery in the way.
   - one commit **per logical diff hunk** (`--split-hunks`)
   - `--group` — the same relatedness detection as `--split`, without the
     single-file fallback
-- **Multiple providers** — local Ollama (default), Ollama Cloud, OpenAI, Anthropic,
-  or any OpenAI-compatible endpoint (Groq, Together, OpenRouter, a self-hosted
-  vLLM/LM Studio server, etc.) — see [Providers](#providers)
+- **Multiple providers** — local Ollama (default), Ollama Cloud, OpenAI, Anthropic, Groq,
+  OpenRouter, Google Gemini, Mistral, DeepSeek, or any other OpenAI-compatible endpoint
+  (Together, a self-hosted vLLM/LM Studio server, etc.) — see [Providers](#providers)
 - `--check` — re-classifies the last commit's diff and warns if the message
   someone wrote by hand looks inconsistent (wrong type, missed breaking-change
   flag); exits non-zero, so it doubles as a CI/hook gate
@@ -41,6 +41,15 @@ templates or config-loading machinery in the way.
   since the last git tag (or `--from <ref>`), compared against HEAD or a
   specified `--branch <ref>` — for pasting into store listings (Play Store,
   App Store, etc.); see [Release notes](#release-notes)
+- **A tidy changelog** — `--changelog` is built against `main`, never lists changelog or release
+  bookkeeping commits, can merge related commits (`--combine`) or have a model tidy each section
+  (`--ai`), and a changelog is always committed on its own — see
+  [Version bump and changelog](#version-bump---bump-and-changelog---changelog)
+- **Breaking-change filters** — choose which file types and folders are analyzed for breaking
+  changes (`commitsmith init breaking`)
+- **Branch and tag protection** — `commitsmith rulesets` applies, lists and deletes GitHub
+  rulesets and suggests the workflows a repo lacks (see
+  [Branch and tag protection](#branch-and-tag-protection-commitsmith-rulesets))
 - Streaming generation with live progress, and automatic fallback across
   `COMMITSMITH_FALLBACK_MODELS` if the primary model fails or times out
 - Pre-flight checks (git repo detection, provider reachability)
@@ -539,13 +548,28 @@ only docs/test/ci/style/chore commits mean **none**. Tags keep the prefix of the
 Each section lists breaking changes first (with their footers), then commits by type;
 `ci`/`test`/`style`/`chore` are hidden unless `--all`.
 
-- **Prompts:** on a terminal (never with `-y`, `--stdout` or `--json`) several commands ask what a flag would otherwise set: the branch (`--changelog`, `--bump`, `--release-tags`, `--pr`), where a range starts (`--bump`, `--lint-commits`), the version and whether to push / create a GitHub Release (`--release`), which tags to publish (`--release-tags`), the period (`--standup`) and which hooks (`hook install`). Passing the flag skips the question.
 - **It is built against `main`** (or `master`; `origin/main` when there is no local one), not whatever you have checked out. On a terminal you are asked which branch to use, `main` preselected; `--stdout` and `-y` skip the question, `--branch <ref>` picks one explicitly, and a repo without `main` uses `HEAD`.
 - **It writes `CHANGELOG.md`** in the current directory by default (`--output <file>` picks
   another file, `--stdout` prints instead). The file is created if it is missing. If it
   exists it is _merged_, not overwritten: `[Unreleased]` is refreshed, releases that are missing are inserted in version
   order, and releases already in the file are left exactly as you wrote them. `--rebuild`
   regenerates the whole file instead.
+- **Bookkeeping commits are left out.** `chore(release): <tag>`, anything scoped `changelog` and
+  subjects like "update CHANGELOG.md" describe the file itself, so they never appear in a
+  section (even with `--all`).
+- **`--combine`** merges commits of the same type and scope that are about the same thing into
+  one entry listing every hash; related commits worded differently become sub-bullets under
+  their scope. Breaking changes are never nested. Offline.
+- **`--ai`** has your configured model merge commits that are one change and reword each entry for
+  readers (implies `--combine`). The model can only regroup and reword: every commit stays
+  accounted for, a breaking change stays breaking, and an unusable answer, a model error or a
+  section over 150 commits falls back to `--combine` with a warning. Without `--rebuild` only the
+  unreleased section and releases missing from the file are sent. The commit subjects go to your
+  model provider through the secret guard (a local Ollama keeps them on your machine).
+- **A changelog is always its own commit.** When it is staged with other files, those are committed
+  first and the changelog separately; `--group`/`--split` keep it out of every group;
+  `commitsmith` refuses to commit it together with other files, and the pre-commit hook rejects a
+  staged mix (bypass once with `--no-verify`).
 - **`--release-version <v>`** labels the unreleased changes as `<v>` with today’s date
   (replacing `[Unreleased]` in an existing file) — run it when you cut a release, before tagging.
 - **`--from <ref>`** limits the history to what came after that ref; `--branch <ref>` ends it
@@ -562,8 +586,11 @@ commitsmith --release -y --release-version 2.0.0 --no-changelog
 
 Chains what `--bump` and `--changelog` do: picks the next version from the commits since
 the last tag (or takes `--release-version`), writes it into `package.json`, adds a
-`[<version>]` section to `CHANGELOG.md`, commits `chore(release): <tag>` and creates an
-annotated tag (same prefix style as the last tag). `--push` pushes the branch and the tag
+`[<version>]` section to `CHANGELOG.md`, commits the version as `chore(release): <tag>` and the
+changelog on its own as `docs(changelog): update changelog for <tag>`, and creates an
+annotated tag (same prefix style as the last tag). On a terminal it asks which version to release
+(the suggestion first, then patch / minor / major, or your own) and whether to push and create the
+GitHub Release; the flags answer those questions up front. `--push` pushes the branch and the tag
 (never forced); `--github` then creates the GitHub Release with that version's changelog
 section as its body (`--draft` for a draft, `--as-bot` to use your GitHub App; versions
 with a prerelease part are marked as pre-releases). It is a **preview** until you confirm
@@ -709,13 +736,14 @@ style or chore commits landed. Tags keep the prefix of the previous tag (`v` or 
 ### Git hooks
 
 ```bash
-commitsmith hook install              # pre-commit + commit-msg
+commitsmith hook install              # asks which hooks on a terminal; pre-commit + commit-msg otherwise
 commitsmith hook install --pre-push   # also gate pushes (calls your model)
 commitsmith hook status
 commitsmith hook uninstall            # removes only hooks commitsmith wrote
 ```
 
-- **pre-commit** runs `--scan` (blocks likely secrets), **commit-msg** runs
+- **pre-commit** runs `--scan` (blocks likely secrets, and a changelog staged together with other
+  files), **commit-msg** runs
   `--lint-message` (`[emoji ]type(scope): subject`, known type, ≤ 72 chars; merge,
   revert and fixup messages are exempt) — both offline and fast, with no config or
   keychain lookup.
@@ -871,6 +899,16 @@ and tells you to pass `-y`.
 - **Bare `commitsmith`:** the mode and commit-behavior prompts default to what you
   picked last time (stored in `state.json` in the global config directory).
 - **`--release-notes`:** see [Release notes](#release-notes).
+- **Branches, ranges and choices.** Where a flag would otherwise set it, these commands ask (never
+  with `-y`, `--stdout` or `--json`; the flag skips the question; without a terminal the old default
+  applies):
+  - the branch: `--changelog` (`main` preselected), `--bump`, `--release-tags`, and the base of `--pr`
+  - where a range starts (the default, a recent tag, or a typed ref): `--bump`, `--lint-commits`.
+    The list holds every version tag, since releases are tagged on `main`
+  - `--release`: the version, and whether to push and create the GitHub Release
+  - `--release-tags`: which tags to publish; `--standup`: the period; `hook install`: which hooks
+  - `--bump --apply`/`--tag` always act on your checkout, so they do not ask for a branch.
+    `--review`, `--breaking` and `--check` do not ask: their no-flag default is a real mode.
 
 ---
 
@@ -940,7 +978,11 @@ commitsmith init
 ```
 
 Safe to run before Ollama is reachable, outside a git repo, and right after
-installing. Re-run it any time: the current values are preselected, only the provider settings are updated, and every other key is kept (it asks first).
+installing. It asks where to save first, then offers what is already configured there as the
+default for every question (provider, host, model, breaking detection, fallback models, and a
+saved API key it can reuse). Re-running it updates only those provider settings and keeps every
+other key (commit rules, GitHub App, breaking filters, ...); it asks before touching an existing
+file and never replaces one that is not valid JSON.
 
 | Variable                              | Default                          | Description                                                                                                                                          |
 | ------------------------------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1069,6 +1111,11 @@ commitsmith.mjs              executable entry point — just wires up src/cli.mj
 src/
   cli.mjs                 top-level dispatch (which mode to run)
   cli-args.mjs             parses process.argv into flags
+  flag-validation.mjs      strict option validation (unknown flags, wrong-mode flags)
+  pickers.mjs              interactive pickers: branch, range start, version, tags, hooks, stand-up period
+  changelog-guard.mjs      a changelog is never committed with other files
+  changelog-ai.mjs         `--changelog --ai`: model merge/reword, validated, with an offline fallback
+  exclude.mjs, exclude-detect.mjs   which files feed breaking-change detection; `init breaking` detection
   config.mjs               env vars + config file → resolved settings (provider, model, host, ...)
   constants.mjs            gitmoji map, allowed commit types
   die.mjs                  fail-fast helper
@@ -1080,15 +1127,16 @@ src/
   ui.mjs                    printHelp, the edit-in-$EDITOR confirmation prompt
   providers/
     stream.mjs               shared SSE/NDJSON streaming + timeout handling
-    ollama.mjs, openai.mjs, anthropic.mjs   one per provider's wire format
+    ollama.mjs, openai.mjs, anthropic.mjs   one per wire format (openai.mjs also serves Groq, OpenRouter, Gemini, Mistral, DeepSeek)
     index.mjs                 provider dispatch + model-fallback retry loop
     list-models.mjs           live "what models exist" lookup, used by `commitsmith init`
   modes/
-    single.mjs, split.mjs, group.mjs, split-hunks.mjs, check.mjs,
-    release-notes.mjs, init.mjs, use.mjs, interactive-stage.mjs   one per CLI mode (plus the staging prompt)
+    single.mjs, split.mjs, group.mjs, split-hunks.mjs, check.mjs, changelog.mjs, bump.mjs, release.mjs,
+    release-notes.mjs, init.mjs, init-breaking.mjs, init-github.mjs, use.mjs, interactive-stage.mjs   one per CLI mode (plus the staging prompt)
   rulesets/
     cli.mjs                  `commitsmith rulesets` (sync, bulk, ui, exclude, profile)
-    lib.mjs, db.mjs, ui.mjs  gh/GraphQL access + plan/apply, node:sqlite cache, local web UI
+    lib.mjs, db.mjs, ui.mjs  gh/GraphQL access + plan/apply/delete, node:sqlite cache, local web UI
+    workflows.mjs, workflows-ai.mjs   suggest the workflows a repo lacks (offline, or judged by a model) and open a PR
 scripts/
   check-syntax.mjs          node --check over the entry point and every src/**/*.mjs file
 test/
