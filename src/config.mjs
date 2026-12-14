@@ -23,13 +23,14 @@ function parseModelList(value) {
   return items.map((m) => String(m).trim()).filter(Boolean);
 }
 
-export const ALLOWED_PROVIDERS = new Set(['ollama', 'ollama-cloud', 'openai', 'anthropic']);
+export const ALLOWED_PROVIDERS = new Set(['ollama', 'ollama-cloud', 'openai', 'anthropic', 'groq']);
 
 export const DEFAULT_HOSTS = {
   ollama: 'http://localhost:11434',
   'ollama-cloud': 'https://ollama.com',
   openai: 'https://api.openai.com/v1',
   anthropic: 'https://api.anthropic.com',
+  groq: 'https://api.groq.com/openai/v1',
 };
 
 export const DEFAULT_MODELS = {
@@ -37,6 +38,7 @@ export const DEFAULT_MODELS = {
   'ollama-cloud': 'qwen3-coder:480b-cloud',
   openai: 'gpt-4o-mini',
   anthropic: 'claude-haiku-5-5',
+  groq: 'llama-3.3-70b-versatile',
 };
 
 let cached;

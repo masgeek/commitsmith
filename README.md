@@ -57,8 +57,8 @@ templates or config-loading machinery in the way.
     ```bash
     ollama pull qwen2.5-coder:7b
     ```
-  - An [Ollama Cloud](https://ollama.com), [OpenAI](https://platform.openai.com), or
-    [Anthropic](https://console.anthropic.com) API key — see [Providers](#providers)
+  - An [Ollama Cloud](https://ollama.com), [OpenAI](https://platform.openai.com),
+    [Anthropic](https://console.anthropic.com), or [Groq](https://console.groq.com) API key — see [Providers](#providers)
 
 ---
 
@@ -67,12 +67,13 @@ templates or config-loading machinery in the way.
 Set via `COMMITSMITH_PROVIDER` (env var or `provider` in a config file — see
 [Configuration](#configuration)). Default: `ollama`.
 
-| Provider                                   | `COMMITSMITH_PROVIDER` | API key required            | Default host                |
-| ------------------------------------------ | ---------------------- | --------------------------- | --------------------------- |
-| Local Ollama                               | `ollama`               | no                          | `http://localhost:11434`    |
-| Ollama Cloud                               | `ollama-cloud`         | yes (`COMMITSMITH_API_KEY`) | `https://ollama.com`        |
-| OpenAI (or any OpenAI-compatible endpoint) | `openai`               | yes                         | `https://api.openai.com/v1` |
-| Anthropic                                  | `anthropic`            | yes                         | `https://api.anthropic.com` |
+| Provider                                   | `COMMITSMITH_PROVIDER` | API key required            | Default host                     |
+| ------------------------------------------ | ---------------------- | --------------------------- | -------------------------------- |
+| Local Ollama                               | `ollama`               | no                          | `http://localhost:11434`         |
+| Ollama Cloud                               | `ollama-cloud`         | yes (`COMMITSMITH_API_KEY`) | `https://ollama.com`             |
+| OpenAI (or any OpenAI-compatible endpoint) | `openai`               | yes                         | `https://api.openai.com/v1`      |
+| Anthropic                                  | `anthropic`            | yes                         | `https://api.anthropic.com`      |
+| Groq                                       | `groq`                 | yes                         | `https://api.groq.com/openai/v1` |
 
 ```bash
 # Local Ollama (default) — nothing to set
@@ -87,9 +88,12 @@ COMMITSMITH_PROVIDER=openai COMMITSMITH_API_KEY=sk-... COMMITSMITH_MODEL=gpt-4o-
 # Anthropic
 COMMITSMITH_PROVIDER=anthropic COMMITSMITH_API_KEY=sk-ant-... COMMITSMITH_MODEL=claude-haiku-5-5 commitsmith
 
-# Any OpenAI-compatible endpoint (Groq, Together, OpenRouter, a self-hosted
-# vLLM/LM Studio server, etc.) — just point COMMITSMITH_PROVIDER=openai at it:
-COMMITSMITH_PROVIDER=openai COMMITSMITH_HOST=https://api.groq.com/openai/v1 COMMITSMITH_API_KEY=... COMMITSMITH_MODEL=llama-3.3-70b-versatile commitsmith
+# Groq — https://console.groq.com/keys (default model llama-3.3-70b-versatile)
+COMMITSMITH_PROVIDER=groq COMMITSMITH_API_KEY=gsk_... commitsmith
+
+# Any other OpenAI-compatible endpoint (Together, OpenRouter, a self-hosted
+# vLLM/LM Studio server, etc.) — point COMMITSMITH_PROVIDER=openai at it:
+COMMITSMITH_PROVIDER=openai COMMITSMITH_HOST=https://api.together.xyz/v1 COMMITSMITH_API_KEY=... COMMITSMITH_MODEL=<model> commitsmith
 ```
 
 `--split`/`--group` relatedness detection, `--check`, and `--release-notes` use
@@ -928,7 +932,7 @@ installing. Re-run it any time to overwrite a config (it asks first).
 
 | Variable                              | Default                          | Description                                                                                                                                    |
 | ------------------------------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `COMMITSMITH_PROVIDER`                | `ollama`                         | `ollama` \| `ollama-cloud` \| `openai` \| `anthropic` — see [Providers](#providers)                                                            |
+| `COMMITSMITH_PROVIDER`                | `ollama`                         | `ollama` \| `ollama-cloud` \| `openai` \| `anthropic` \| `groq` — see [Providers](#providers)                                                  |
 | `COMMITSMITH_API_KEY`                 | _(none)_                         | required for every provider except local `ollama`                                                                                              |
 | `COMMITSMITH_MODEL`                   | provider-dependent               | model to use (see [Providers](#providers) for each provider's default)                                                                         |
 | `COMMITSMITH_HOST`                    | provider's standard API base URL | override to point `openai` at a compatible endpoint, or any provider at a proxy                                                                |

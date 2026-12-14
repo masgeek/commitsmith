@@ -515,3 +515,12 @@ test('changelog --combine puts related commits of one scope on a single line', (
   assert.match(md, /- \*\*tray:\*\*\n {2}- set the Updater.*\(a000001\)\n {2}- edit shared log.*\(b000002\)/);
   assert.match(md, /- \*\*logging:\*\*\n {2}- add MaxFileCount.*\(c000003\)\n {2}- global log rotation.*\(d000004\)/);
 });
+
+test('groq is a first-class provider with its own host, default model and picker entry', async () => {
+  const { ALLOWED_PROVIDERS, DEFAULT_HOSTS, DEFAULT_MODELS } = await import('../src/config.mjs');
+  const { PROVIDER_OPTIONS } = await import('../src/provider-options.mjs');
+  assert.ok(ALLOWED_PROVIDERS.has('groq'));
+  assert.equal(DEFAULT_HOSTS.groq, 'https://api.groq.com/openai/v1');
+  assert.ok(DEFAULT_MODELS.groq);
+  assert.ok(PROVIDER_OPTIONS.some((o) => o.value === 'groq'));
+});
