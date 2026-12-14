@@ -209,7 +209,7 @@ importers:
     devDependencies:
       prettier:
         specifier: ^3.10.2
-        version: 3.10.2
+        version: 3.10.3
 
 packages:
 
@@ -378,8 +378,8 @@ packages:
     resolution: {integrity: sha512-jlxvSlLi1aKgPUnRf8NMjwyor1CM4K+faxuycHYTvygjjtkM596tQBXGEp/PQAVqzftrCBMRJlw6+RAJS5nOtQ==}
     engines: {node: '>=22'}
 
-  prettier@3.10.2:
-    resolution: {integrity: sha512-VQGIFOC0JNYLvfT57+Tre9wvgpc1Njx0JcnTDwRD6IFQGPTfPMghvi2A7gSwa/I0emKTK4KpBIN4mWYHyCDNDQ==}
+  prettier@3.10.3:
+    resolution: {integrity: sha512-BTnIlluKDaNehpeqxmLdnGWzqQymkp9A7bk0oPcKBeXaTGreVa0Kc/Wmu/T1baKNCbxvDPBVCaRP4ZGCfL16QA==}
     engines: {node: '>=14'}
     hasBin: true
 
@@ -549,7 +549,7 @@ snapshots:
       stdin-discarder: 0.3.2
       string-width: 8.3.0
 
-  prettier@3.10.2: {}
+  prettier@3.10.3: {}
 
   restore-cursor@5.1.0:
     dependencies:
