@@ -8,6 +8,7 @@ import {
   getStagedFiles,
 } from '../git.mjs';
 import { changelogMixProblem } from '../changelog-guard.mjs';
+import { canPrompt, chooseFromRef } from '../pickers.mjs';
 import { releaseNotesFromRef, releaseNotesBranch } from '../cli-args.mjs';
 import { scanDiff } from '../secret-guard.mjs';
 import { lintCommitMessage } from '../conventional.mjs';
@@ -63,6 +64,17 @@ export async function runLintCommitsMode() {
   if (!resolveCommit(target)) die(`--branch: "${target}" is not a valid ref in this repo.`);
 
   let base = releaseNotesFromRef;
+  if (!base && canPrompt()) {
+    const def = getDefaultBranch();
+    const picked = await chooseFromRef({
+      interactive: true,
+      target,
+      message: 'Check the commit messages since which point?',
+      defaultLabel: def ? `The default branch (${def})` : 'The default branch',
+    });
+    if (picked === null) return;
+    base = picked || null;
+  }
   if (base) {
     if (!resolveCommit(base)) die(`--from: "${base}" is not a valid ref in this repo.`);
   } else {

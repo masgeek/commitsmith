@@ -7,6 +7,7 @@ import { callModel } from '../providers/index.mjs';
 import { copyToClipboard } from '../clipboard.mjs';
 import { standupSince, standupAuthor, standupAllBranches, releaseNotesCopy } from '../cli-args.mjs';
 import { die } from '../die.mjs';
+import { canPrompt, chooseStandupWindow } from '../pickers.mjs';
 
 /** Default look-back: since the last working day (Monday → 3 days, Sunday → 2, otherwise 1). */
 export function defaultSince(now = new Date()) {
@@ -29,7 +30,14 @@ export function resolveAuthor(flag, email) {
  */
 export async function runStandupMode() {
   const { MAX_DIFF } = await loadConfig();
-  const since = standupSince || defaultSince();
+  // On a terminal, with no --since, the period is asked (the last working day preselected).
+  let since = standupSince;
+  if (!since && canPrompt()) {
+    const window = await chooseStandupWindow();
+    if (window === null) return;
+    since = window;
+  }
+  since = since || defaultSince();
   const author = resolveAuthor(standupAuthor, getUserEmail());
   if (!author && !standupAuthor)
     die('No git user.email configured, so "you" is unknown. Pass --author <name> or --author all.');

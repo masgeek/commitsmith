@@ -10,6 +10,7 @@ import { resolveBotToken } from '../github-auth.mjs';
 import { isInteractive } from '../tty.mjs';
 import { releaseNotesBranch, rewordAll, prDraft, prAsBot, autoYes } from '../cli-args.mjs';
 import { die } from '../die.mjs';
+import { canPrompt, chooseBranch, chooseMany } from '../pickers.mjs';
 
 /**
  * Which tags to publish: `tags` is newest-first ({ tag, version }[]), `released`
@@ -77,7 +78,15 @@ export function publishTagRelease({ tag, token = null, target = 'HEAD', latest =
  * are already on origin qualify. A preview until -y or a terminal confirmation.
  */
 export async function runReleaseTagsMode() {
-  const target = releaseNotesBranch || 'HEAD';
+  // Tags are read from a branch: on a terminal the user picks it (main preselected); otherwise HEAD, as before.
+  const target = canPrompt()
+    ? await chooseBranch({
+        explicit: releaseNotesBranch,
+        interactive: true,
+        message: 'Publish the releases for tags on which branch?',
+      })
+    : releaseNotesBranch || 'HEAD';
+  if (!target) return;
   if (!resolveCommit(target)) die(`--branch: "${target}" is not a valid ref in this repo.`);
 
   const token = await resolveGhToken();
@@ -96,7 +105,7 @@ export async function runReleaseTagsMode() {
   const onRemote = new Set(listRemoteTags());
   const plan = planReleases(tags, released, rewordAll);
   const unpushed = plan.filter((p) => !onRemote.has(p.tag));
-  const todo = plan.filter((p) => onRemote.has(p.tag));
+  let todo = plan.filter((p) => onRemote.has(p.tag));
   unpushed.forEach((p) =>
     console.warn(chalk.yellow(`⚠ ${p.tag} is not on origin yet — push it first (git push origin ${p.tag}).`))
   );
@@ -111,6 +120,16 @@ export async function runReleaseTagsMode() {
       );
     }
     return;
+  }
+
+  // Several candidates on a terminal: choose which to publish (all preselected).
+  if (todo.length > 1 && canPrompt()) {
+    const chosen = await chooseMany({
+      message: 'Create releases for which tags?',
+      items: todo.map((p) => ({ value: p.tag, label: p.tag, hint: p.latest ? 'latest' : '' })),
+    });
+    if (!chosen) return;
+    todo = todo.filter((p) => chosen.includes(p.tag));
   }
 
   console.log(`Releases to create${prDraft ? ' (as drafts)' : ''}:\n`);

@@ -481,14 +481,20 @@ export function amendCommitMessage(message) {
 /**
  * Semver tags reachable from `targetRef`, newest version first, as
  * { tag, version, date } (date = the tag's creation date, YYYY-MM-DD).
- * Non-semver tags are ignored.
+ * Non-semver tags are ignored. `merged: false` lists every version tag in the repo instead (releases are tagged
+ * on main, so a develop checkout does not reach the newer ones).
  */
-export function listVersionTags(targetRef = 'HEAD') {
+export function listVersionTags(targetRef = 'HEAD', { merged = true } = {}) {
   let out;
   try {
     out = execFileSync(
       'git',
-      ['for-each-ref', `--merged=${targetRef}`, '--format=%(refname:short)%09%(creatordate:short)', 'refs/tags'],
+      [
+        'for-each-ref',
+        ...(merged ? [`--merged=${targetRef}`] : []),
+        '--format=%(refname:short)%09%(creatordate:short)',
+        'refs/tags',
+      ],
       GIT_QUIET
     );
   } catch {

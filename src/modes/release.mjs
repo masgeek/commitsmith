@@ -20,6 +20,7 @@ import { resolveRelease, setPackageVersion } from './bump.mjs';
 import { checkGh, createGithubRelease } from '../github.mjs';
 import { resolveBotToken } from '../github-auth.mjs';
 import { isInteractive } from '../tty.mjs';
+import { canPrompt, chooseReleaseVersion, cancelledPrompt } from '../pickers.mjs';
 import {
   releaseNotesBranch,
   releaseNotesFromRef,
@@ -94,9 +95,33 @@ export async function runReleaseMode() {
     );
   }
 
+  // On a terminal, what the flags leave open is asked: the version, and whether to push / create the release.
+  let override = releaseVersion;
+  let push = releasePush;
+  let github = releaseGithub;
+  if (canPrompt()) {
+    if (!override) {
+      override = await chooseReleaseVersion({ current: r.current, suggested: r.next, level: r.level });
+      if (!override) return;
+    }
+    if (!push) {
+      const answer = await clack.confirm({
+        message: 'Push the branch and tag to origin afterwards?',
+        initialValue: false,
+      });
+      if (cancelledPrompt(answer)) return;
+      push = answer;
+    }
+    if (push && !github) {
+      const answer = await clack.confirm({ message: 'Create the GitHub Release too?', initialValue: false });
+      if (cancelledPrompt(answer)) return;
+      github = answer;
+    }
+  }
+
   let next;
   try {
-    next = chooseVersion({ current: r.current, suggested: r.next, override: releaseVersion });
+    next = chooseVersion({ current: r.current, suggested: r.next, override });
   } catch (err) {
     die(err.message);
   }
@@ -110,8 +135,8 @@ export async function runReleaseMode() {
     hasPkg ? `commit "${releaseCommitMessage(tag)}"` : null,
     noChangelog ? null : `commit "${changelogCommitMessage(tag)}" (the changelog is always its own commit)`,
     `tag ${tag}`,
-    releasePush ? `push ${branch} and ${tag} to origin` : null,
-    releaseGithub ? `create the GitHub Release ${tag}${prDraft ? ' (draft)' : ''}` : null,
+    push ? `push ${branch} and ${tag} to origin` : null,
+    github ? `create the GitHub Release ${tag}${prDraft ? ' (draft)' : ''}` : null,
   ].filter(Boolean);
 
   console.log(
@@ -128,7 +153,7 @@ export async function runReleaseMode() {
 
   // Everything that can fail cheaply is checked before the first change.
   let token = null;
-  if (releaseGithub) {
+  if (github) {
     const { GITHUB_BOT } = await loadConfig();
     if (prAsBot || GITHUB_BOT.asDefault) {
       try {
@@ -190,9 +215,9 @@ export async function runReleaseMode() {
   git(['tag', '-a', tag, '-m', tag]);
   console.log(chalk.green(`\n✔ Committed and tagged ${tag}.`));
 
-  if (releasePush) pushRefs([branch, tag]);
+  if (push) pushRefs([branch, tag]);
 
-  if (releaseGithub) {
+  if (github) {
     try {
       const url = createGithubRelease({
         tag,
@@ -206,7 +231,7 @@ export async function runReleaseMode() {
     } catch (err) {
       die(`The tag is pushed but creating the GitHub Release failed: ${err.message}`);
     }
-  } else if (!releasePush) {
+  } else if (!push) {
     console.log(`Not pushed. Publish it with: git push origin ${branch} ${tag}`);
   }
 }

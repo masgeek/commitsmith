@@ -14,6 +14,7 @@ import {
 } from '../cli-args.mjs';
 import { resolveGhToken, publishTagRelease } from './release-tags.mjs';
 import { die } from '../die.mjs';
+import { canPrompt, chooseBranch, chooseFromRef } from '../pickers.mjs';
 
 /** Current version from package.json text, or null. */
 export function readPackageVersion(text) {
@@ -46,14 +47,12 @@ function readPackageJson() {
  * the last tag reachable from the target, or --from), what version we are at,
  * and what bump they call for. Validates refs first.
  */
-export function resolveRelease() {
-  const targetRef = releaseNotesBranch || 'HEAD';
+export function resolveRelease({ targetRef = releaseNotesBranch || 'HEAD', fromRef = releaseNotesFromRef } = {}) {
   if (!resolveCommit(targetRef)) die(`--branch: "${targetRef}" is not a valid ref in this repo.`);
-  if (releaseNotesFromRef && !resolveCommit(releaseNotesFromRef))
-    die(`--from: "${releaseNotesFromRef}" is not a valid ref in this repo.`);
+  if (fromRef && !resolveCommit(fromRef)) die(`--from: "${fromRef}" is not a valid ref in this repo.`);
 
   // Unlike release notes, a target sitting exactly on a tag means "nothing since": no fallback to the previous tag.
-  const baseRef = releaseNotesFromRef || getLastTag(targetRef);
+  const baseRef = fromRef || getLastTag(targetRef);
   const commits = getCommitsDetailed(baseRef, targetRef);
 
   const tagInfo = parseVersionTag(baseRef);
@@ -106,7 +105,26 @@ const describe = (c) =>
  * package.json, `--tag` creates a local annotated tag. Never commits or pushes.
  */
 export async function runBumpMode() {
-  const r = resolveRelease();
+  // A read-only suggestion can look at any branch and base tag, so a terminal user is asked. --apply and
+  // --tag change the checkout, so they always work on it (HEAD).
+  let targetRef = releaseNotesBranch || 'HEAD';
+  let fromRef = releaseNotesFromRef;
+  const askable = canPrompt({ json: bumpJson }) && !bumpApply && !bumpTag;
+  if (askable && !releaseNotesBranch) {
+    targetRef = await chooseBranch({ interactive: true, message: 'Suggest the next version for which branch?' });
+    if (!targetRef) return;
+  }
+  if (askable && !fromRef) {
+    const picked = await chooseFromRef({
+      interactive: true,
+      target: targetRef,
+      message: 'Count the commits since which point?',
+      defaultLabel: `The last tag reachable from ${targetRef}`,
+    });
+    if (picked === null) return;
+    fromRef = picked || null;
+  }
+  const r = resolveRelease({ targetRef, fromRef });
   if (bumpJson) return console.log(JSON.stringify(bumpSummary(r), null, 2));
   const since = r.baseRef ? `since ${r.baseRef}` : '(no tags yet — whole history)';
 

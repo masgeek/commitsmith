@@ -333,7 +333,10 @@ export const TOPICS = {
         'Label the unreleased changes as this version (with today’s date) instead of [Unreleased] — use it when cutting a release.',
       ],
       ['--from <ref>', 'Only history after this ref (tags up to it are left out).'],
-      ['--branch <ref>', 'History up to this ref instead of HEAD.'],
+      [
+        '--branch <ref>',
+        'Build against this ref. Default: main (or master) — you are asked on a terminal, main preselected; HEAD when there is no main.',
+      ],
       ['--all', 'Include ci, test, style and chore commits.'],
       ['--rebuild', 'Regenerate the whole file, replacing hand edits.'],
       [

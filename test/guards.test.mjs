@@ -555,3 +555,38 @@ test('init merges into an existing config instead of replacing it', async () => 
   assert.equal(out.githubAppId, '123');
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('changelog target: --branch wins, otherwise main (local first), HEAD when there is no main', async () => {
+  const { defaultChangelogTarget, chooseChangelogTarget } = await import('../src/modes/changelog.mjs');
+  const has =
+    (...refs) =>
+    (ref) =>
+      refs.includes(ref);
+  assert.equal(defaultChangelogTarget(has('main', 'origin/main')), 'main');
+  assert.equal(defaultChangelogTarget(has('origin/main')), 'origin/main');
+  assert.equal(defaultChangelogTarget(has('master')), 'master');
+  assert.equal(defaultChangelogTarget(has('develop')), null);
+  assert.equal(await chooseChangelogTarget({ explicit: 'release/1', exists: has('main') }), 'release/1');
+  assert.equal(await chooseChangelogTarget({ exists: has('main') }), 'main');
+  assert.equal(await chooseChangelogTarget({ exists: has('develop') }), 'HEAD');
+});
+
+test('pickers: remote duplicates are dropped, release versions are newer and deduplicated, hooks are known', async () => {
+  const { dedupeBranches, releaseVersionOptions, HOOK_CHOICES, STANDUP_WINDOWS } = await import('../src/pickers.mjs');
+  assert.deepEqual(dedupeBranches(['develop', 'origin/develop', 'origin/feature', 'main']), [
+    'develop',
+    'origin/feature',
+    'main',
+  ]);
+  const versions = releaseVersionOptions('1.2.3', '1.3.0', 'minor').map((o) => o.value);
+  assert.deepEqual(versions, ['1.3.0', '1.2.4', '2.0.0']); // suggestion first, no duplicate minor, all newer
+  assert.deepEqual(
+    releaseVersionOptions('1.2.3', '1.2.3', 'none').map((o) => o.value),
+    ['1.2.4', '1.3.0', '2.0.0']
+  );
+  assert.deepEqual(
+    HOOK_CHOICES.map((h) => h.value),
+    ['pre-commit', 'commit-msg', 'pre-push']
+  );
+  assert.equal(STANDUP_WINDOWS[0].value, ''); // the default window keeps the caller's own logic
+});
