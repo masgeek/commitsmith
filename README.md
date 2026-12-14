@@ -1108,7 +1108,7 @@ Versions are unprefixed (`1.0.0`, not `v1.0.0`) — `tag_prefix: ""` in
 checks + unit tests), a `node commitsmith.mjs --help` smoke test,
 `package.json` validation, `pnpm audit --production`, and `pnpm pack`.
 
-When CI succeeds on `main`, `.github/workflows/bump-version.yml` tags and releases with
+When CI succeeds on a push to `main` (`ci-check.yml` calls it, so it runs on `main`), `.github/workflows/bump-version.yml` tags and releases with
 [`masgeek/github-tag-action`](https://github.com/masgeek/github-tag-action) (`@release`),
 the maintainer's fork of the tag action. It reads the commit messages itself — no AI:
 gitmoji-prefixed conventional commits are understood, a breaking change (💥, `type!:` or a

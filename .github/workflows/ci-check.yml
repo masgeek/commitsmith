@@ -61,3 +61,13 @@ jobs:
         with:
           name: npm-pack
           path: /tmp/*.tgz
+
+  # Only main releases. Called from here (not a workflow_run) so the job runs on refs/heads/main, the one
+  # branch the tag action treats as a release branch.
+  release:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/bump-version.yml
+    secrets: inherit
