@@ -1,11 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import * as clack from '@clack/prompts';
-import { DEFAULT_HOSTS, DEFAULT_MODELS } from '../config.mjs';
+import { DEFAULT_HOSTS, DEFAULT_MODELS, readJsonObject } from '../config.mjs';
 import { setApiKeySecret } from '../secrets.mjs';
 import { GLOBAL_CONFIG_DIR, GLOBAL_CONFIG_PATH } from '../global-config.mjs';
 import { PROVIDER_OPTIONS } from '../provider-options.mjs';
 import { cancelled, promptForModel } from '../wizard-ui.mjs';
+import { mergeConfigFile } from './init-github.mjs';
 
 /**
  * Interactive setup: asks for provider/model/host/preferences and writes
@@ -131,19 +132,31 @@ export async function runInitMode() {
     fs.mkdirSync(GLOBAL_CONFIG_DIR, { recursive: true });
   }
 
+  // Never replace the file: only the settings asked about here are updated, every other key
+  // (commit rules, GitHub App, breaking filters, ...) stays exactly as it was.
+  let kept = [];
   if (fs.existsSync(configPath)) {
-    const overwrite = await clack.confirm({
-      message: `${configPath} already exists. Overwrite it?`,
-      initialValue: false,
+    kept = Object.keys(readJsonObject(configPath)).filter((k) => !(k in config));
+    const update = await clack.confirm({
+      message:
+        `${configPath} already exists. Update the provider settings in it?` +
+        (kept.length > 0 ? ` (kept as they are: ${kept.join(', ')})` : ''),
+      initialValue: true,
     });
-    if (cancelled(overwrite)) return;
-    if (!overwrite) {
+    if (cancelled(update)) return;
+    if (!update) {
       clack.outro('Setup cancelled — existing config left untouched.');
       return;
     }
   }
 
-  fs.writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`, 'utf8');
+  try {
+    mergeConfigFile(configPath, config);
+  } catch (err) {
+    clack.log.error(err.message);
+    clack.outro('Nothing was written.');
+    return;
+  }
 
   if (keySaveMode === 'plaintext') {
     try {

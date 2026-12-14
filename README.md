@@ -938,7 +938,7 @@ commitsmith init
 ```
 
 Safe to run before Ollama is reachable, outside a git repo, and right after
-installing. Re-run it any time to overwrite a config (it asks first).
+installing. Re-run it any time: it updates only the provider settings in an existing config and keeps every other key (it asks first).
 
 | Variable                              | Default                          | Description                                                                                                                                          |
 | ------------------------------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |

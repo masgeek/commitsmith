@@ -539,3 +539,19 @@ test('OpenAI-compatible providers all have a host, a default model and a picker 
   }
   assert.ok(!OPENAI_COMPATIBLE.has('anthropic'));
 });
+
+test('init merges into an existing config instead of replacing it', async () => {
+  const { mergeConfigFile } = await import('../src/modes/init-github.mjs');
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cs-init-'));
+  const file = path.join(dir, 'config.json');
+  fs.writeFileSync(file, JSON.stringify({ provider: 'ollama', commitRules: { types: ['feat'] }, githubAppId: '123' }));
+  mergeConfigFile(file, { provider: 'groq', model: 'm', host: 'h', breakingDetection: true });
+  const out = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.equal(out.provider, 'groq');
+  assert.deepEqual(out.commitRules, { types: ['feat'] });
+  assert.equal(out.githubAppId, '123');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
