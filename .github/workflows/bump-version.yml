@@ -46,6 +46,11 @@ jobs:
           default_prerelease_bump: 'false' # nothing releasable (docs/ci/chore only) → no tag
           gitmoji: true # understand ✨ feat(x): … and 💥 breaking commits
           extended_release_rules: true # also: accessibility/removal → minor; security/refactor/build → patch
+          # A workflow_run job runs on the default branch (develop) whatever branch CI ran for, and the action's
+          # default pre_release_branches is "develop" — which made every GitHub Release a pre-release. These are
+          # the real releases, so develop counts as a release branch and none is a pre-release branch.
+          release_branches: 'main,develop'
+          pre_release_branches: ''
           fetch_all_tags: true
           create_release: true # GitHub Release with the changelog as its body
 
