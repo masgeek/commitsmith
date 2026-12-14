@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as clack from '@clack/prompts';
 import { DEFAULT_HOSTS, DEFAULT_MODELS, readJsonObject } from '../config.mjs';
-import { setApiKeySecret } from '../secrets.mjs';
+import { setApiKeySecret, getApiKeySecret } from '../secrets.mjs';
 import { GLOBAL_CONFIG_DIR, GLOBAL_CONFIG_PATH } from '../global-config.mjs';
 import { PROVIDER_OPTIONS } from '../provider-options.mjs';
 import { cancelled, promptForModel } from '../wizard-ui.mjs';
@@ -21,12 +21,33 @@ import { mergeConfigFile } from './init-github.mjs';
 export async function runInitMode() {
   clack.intro('commitsmith init');
 
+  const scope = await clack.select({
+    message: 'Where should this be saved?',
+    options: [
+      { value: 'project', label: 'This project only', hint: `./.commitsmithrc.json — safe to commit/share` },
+      {
+        value: 'global',
+        label: 'Your user profile (global)',
+        hint: `${GLOBAL_CONFIG_PATH} — used when a project has no config of its own`,
+      },
+    ],
+    initialValue: 'project',
+  });
+  if (cancelled(scope)) return;
+
+  const configPath = scope === 'global' ? GLOBAL_CONFIG_PATH : path.join(process.cwd(), '.commitsmithrc.json');
+  // What is already configured there is offered as the default for every question below.
+  const existing = readJsonObject(configPath);
+  if (Object.keys(existing).length > 0) clack.log.info(`Current values from ${configPath} are preselected.`);
+
   const provider = await clack.select({
     message: 'Which provider do you want to use?',
     options: PROVIDER_OPTIONS,
-    initialValue: 'ollama',
+    initialValue: PROVIDER_OPTIONS.some((o) => o.value === existing.provider) ? existing.provider : 'ollama',
   });
   if (cancelled(provider)) return;
+  // Host, model and key only carry over when the provider is the one already configured.
+  const same = existing.provider === provider ? existing : {};
 
   if (provider !== 'ollama' && process.env.COMMITSMITH_API_KEY) {
     clack.log.warn(
@@ -35,15 +56,27 @@ export async function runInitMode() {
     );
   }
 
-  const host = await clack.text({
-    message: 'API host',
-    placeholder: DEFAULT_HOSTS[provider],
-    defaultValue: DEFAULT_HOSTS[provider],
-  });
+  const hostDefault = same.host || DEFAULT_HOSTS[provider];
+  const host = await clack.text({ message: 'API host', placeholder: hostDefault, defaultValue: hostDefault });
   if (cancelled(host)) return;
 
   let apiKey = '';
+  let reusedKey = false;
   if (provider !== 'ollama') {
+    const saved = same.apiKey || (await getApiKeySecret(provider).catch(() => '')) || '';
+    if (saved) {
+      const reuse = await clack.confirm({
+        message: `Use the ${provider} API key that is already saved?`,
+        initialValue: true,
+      });
+      if (cancelled(reuse)) return;
+      if (reuse) {
+        apiKey = saved;
+        reusedKey = true;
+      }
+    }
+  }
+  if (provider !== 'ollama' && !reusedKey) {
     apiKey = await clack.password({
       message: `API key for ${provider} (used to list models and show you how to set it — never written to disk)`,
       validate: (value) => (!value ? 'An API key is required for this provider.' : undefined),
@@ -51,19 +84,25 @@ export async function runInitMode() {
     if (cancelled(apiKey)) return;
   }
 
-  const model = await promptForModel(provider, host || DEFAULT_HOSTS[provider], apiKey);
+  const model = await promptForModel(
+    provider,
+    host || DEFAULT_HOSTS[provider],
+    apiKey,
+    same.model || DEFAULT_MODELS[provider]
+  );
   if (cancelled(model)) return;
 
   const breakingDetection = await clack.confirm({
     message: 'Enable breaking-change detection?',
-    initialValue: true,
+    initialValue: existing.breakingDetection ?? true,
   });
   if (cancelled(breakingDetection)) return;
 
   const fallbackRaw = await clack.text({
     message: 'Fallback models to retry with on failure (comma-separated, optional)',
     placeholder: 'leave blank for none',
-    defaultValue: '',
+    defaultValue: Array.isArray(existing.fallbackModels) ? existing.fallbackModels.join(', ') : '',
+    initialValue: Array.isArray(existing.fallbackModels) ? existing.fallbackModels.join(', ') : '',
   });
   if (cancelled(fallbackRaw)) return;
 
@@ -80,22 +119,8 @@ export async function runInitMode() {
     .filter(Boolean);
   if (fallbackModels.length > 0) config.fallbackModels = fallbackModels;
 
-  const scope = await clack.select({
-    message: 'Where should this be saved?',
-    options: [
-      { value: 'project', label: 'This project only', hint: `./.commitsmithrc.json — safe to commit/share` },
-      {
-        value: 'global',
-        label: 'Your user profile (global)',
-        hint: `${GLOBAL_CONFIG_PATH} — used when a project has no config of its own`,
-      },
-    ],
-    initialValue: 'project',
-  });
-  if (cancelled(scope)) return;
-
   let keySaveMode = 'none';
-  if (apiKey && scope === 'global') {
+  if (apiKey && !reusedKey && scope === 'global') {
     keySaveMode = await clack.select({
       message: `How should your ${provider} API key be saved?`,
       options: [
@@ -126,8 +151,6 @@ export async function runInitMode() {
     config.apiKey = apiKey;
   }
 
-  const configPath = scope === 'global' ? GLOBAL_CONFIG_PATH : path.join(process.cwd(), '.commitsmithrc.json');
-
   if (scope === 'global') {
     fs.mkdirSync(GLOBAL_CONFIG_DIR, { recursive: true });
   }
@@ -136,7 +159,7 @@ export async function runInitMode() {
   // (commit rules, GitHub App, breaking filters, ...) stays exactly as it was.
   let kept = [];
   if (fs.existsSync(configPath)) {
-    kept = Object.keys(readJsonObject(configPath)).filter((k) => !(k in config));
+    kept = Object.keys(existing).filter((k) => !(k in config));
     const update = await clack.confirm({
       message:
         `${configPath} already exists. Update the provider settings in it?` +
@@ -181,7 +204,7 @@ export async function runInitMode() {
       `Your API key is saved in that file, in plain text. Restricted it to owner-only read/write where the OS` +
         ` supports it${process.platform === 'win32' ? ' (Windows does not enforce this the same way — keep this file private)' : ''}.`
     );
-  } else if (apiKey) {
+  } else if (apiKey && !reusedKey) {
     notes.push(
       '',
       `Set your API key before running commitsmith (not stored anywhere):`,
