@@ -9,7 +9,8 @@ import { callAnthropicOnce } from './anthropic.mjs';
 
 async function callModelOnce(prompt, model, spinner) {
   const { PROVIDER } = await loadConfig();
-  if (PROVIDER === 'openai') return callOpenAiOnce(prompt, model, spinner);
+  // Groq speaks the OpenAI chat-completions protocol (its own host and default model come from config).
+  if (PROVIDER === 'openai' || PROVIDER === 'groq') return callOpenAiOnce(prompt, model, spinner);
   if (PROVIDER === 'anthropic') return callAnthropicOnce(prompt, model, spinner);
   if (PROVIDER === 'ollama-cloud') return callOllamaCloudOnce(prompt, model, spinner);
   return callOllamaOnce(prompt, model, spinner);
@@ -51,7 +52,7 @@ export async function callModel(rawPrompt, label = 'response') {
 export async function probeProvider() {
   const { PROVIDER, API_KEY, HOST } = await loadConfig();
 
-  if (PROVIDER === 'openai' || PROVIDER === 'anthropic') {
+  if (PROVIDER === 'openai' || PROVIDER === 'anthropic' || PROVIDER === 'groq') {
     return API_KEY
       ? { ok: true }
       : {

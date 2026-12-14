@@ -133,6 +133,8 @@ const FLAG_MODES = {
   '--github': ['bump', 'release'],
   '--unreleased': ['changelog'],
   '--rebuild': ['changelog'],
+  '--combine': ['changelog'],
+  '--ai': ['changelog'],
   '--stdout': ['changelog'],
   '--release-version': ['changelog', 'release'],
   '--no-changelog': ['release'],

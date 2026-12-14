@@ -4,6 +4,9 @@ import {
   buildReleaseRanges,
   renderChangelog,
   mergeChangelogSections,
+  classifyCommit,
+  isChangelogBookkeeping,
+  visibleForChangelog,
 } from '../conventional.mjs';
 import { getCommitsDetailed, listVersionTags, isStrictAncestor, resolveCommit } from '../git.mjs';
 import {
@@ -15,6 +18,8 @@ import {
   changelogUnreleasedOnly,
   changelogRebuild,
   changelogStdout,
+  changelogCombine,
+  changelogAi,
 } from '../cli-args.mjs';
 
 /** Where the changelog is written when --output isn't given. */
@@ -28,7 +33,15 @@ import { die } from '../die.mjs';
  * after that ref. Pure apart from `commitsFor(base)`, which returns the commits
  * in base..target (base null = the start of history).
  */
-export function buildChangelogSections({ tags, from = null, commitsFor, all = false, unreleasedLabel = null, today }) {
+export function buildChangelogSections({
+  tags,
+  from = null,
+  commitsFor,
+  all = false,
+  unreleasedLabel = null,
+  today,
+  combine = false,
+}) {
   const included = from ? tags.filter((t) => isStrictAncestor(from, t.tag)) : tags;
   const releases = buildReleaseRanges(included, from);
 
@@ -42,6 +55,7 @@ export function buildChangelogSections({ tags, from = null, commitsFor, all = fa
         date: today,
         commits: commitsFor(unreleasedBase, null),
         all,
+        combine,
       }),
     },
   ];
@@ -49,10 +63,66 @@ export function buildChangelogSections({ tags, from = null, commitsFor, all = fa
     sections.push({
       unreleased: false,
       version: r.version,
-      markdown: formatChangelogSection({ version: r.version, date: r.date, commits: commitsFor(r.base, r.tag), all }),
+      markdown: formatChangelogSection({
+        version: r.version,
+        date: r.date,
+        commits: commitsFor(r.base, r.tag),
+        all,
+        combine,
+      }),
     });
   }
   return sections;
+}
+
+/**
+ * Like buildChangelogSections, but each section the caller wants improved (`wants(version)`; the
+ * unreleased one has version null/label) goes through `improve(items, { version })` — the model — and the
+ * rest are formatted as usual. Sections are improved one after another.
+ */
+export async function buildChangelogSectionsImproved({
+  tags,
+  from = null,
+  commitsFor,
+  all = false,
+  unreleasedLabel = null,
+  today,
+  combine = false,
+  wants = () => true,
+  improve,
+}) {
+  const plain = buildChangelogSections({ tags, from, commitsFor, all, unreleasedLabel, today, combine });
+  const included = from ? tags.filter((t) => isStrictAncestor(from, t.tag)) : tags;
+  const ranges = [
+    { unreleased: true, version: unreleasedLabel, date: today, base: included[0]?.tag ?? from, tag: null },
+    ...buildReleaseRanges(included, from).map((r) => ({
+      unreleased: false,
+      version: r.version,
+      date: r.date,
+      base: r.base,
+      tag: r.tag,
+    })),
+  ];
+  const out = [];
+  for (const [i, r] of ranges.entries()) {
+    if (!wants(r)) {
+      out.push(plain[i]);
+      continue;
+    }
+    const items = visibleForChangelog(
+      commitsFor(r.base, r.tag)
+        .map(classifyCommit)
+        .filter((c) => !isChangelogBookkeeping(c)),
+      all
+    );
+    const { entries } = await improve(items, { version: r.version });
+    out.push({
+      unreleased: r.unreleased,
+      version: r.version,
+      markdown: formatChangelogSection({ version: r.version, date: r.date, commits: [], all, entries }),
+    });
+  }
+  return out;
 }
 
 /**
@@ -72,21 +142,51 @@ export function buildChangelogSections({ tags, from = null, commitsFor, all = fa
  *                        and missing releases are inserted, while releases already in the file
  *                        are left as written (--rebuild regenerates the whole file)
  */
-export function runChangelogMode() {
+export async function runChangelogMode() {
   const targetRef = releaseNotesBranch || 'HEAD';
   if (!resolveCommit(targetRef)) die(`--branch: "${targetRef}" is not a valid ref in this repo.`);
   if (releaseNotesFromRef && !resolveCommit(releaseNotesFromRef))
     die(`--from: "${releaseNotesFromRef}" is not a valid ref in this repo.`);
 
   const tags = listVersionTags(targetRef);
-  const sections = buildChangelogSections({
+  const file = releaseNotesOutput || DEFAULT_CHANGELOG_FILE;
+  let existing = '';
+  try {
+    existing = fs.readFileSync(file, 'utf8');
+  } catch (err) {
+    if (err.code !== 'ENOENT') die(`Could not read ${file}: ${err.code || err.message}`);
+  }
+
+  const common = {
     tags,
     from: releaseNotesFromRef,
     commitsFor: (base, tag) => getCommitsDetailed(base, tag ?? targetRef),
     all: changelogAll,
     unreleasedLabel: releaseVersion,
     today: new Date().toISOString().slice(0, 10),
-  });
+    combine: changelogCombine || changelogAi,
+  };
+  let sections;
+  if (changelogAi) {
+    // The model only sees what will be written: the unreleased section, plus (without --rebuild, and when a
+    // file exists) releases that are not in it yet. Everything else keeps its existing text.
+    const writesAll = changelogRebuild || changelogStdout || !existing.trim();
+    const present = (v) => new RegExp(`^## \\[v?${v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\]`, 'm').test(existing);
+    const { aiImproveEntries } = await import('../changelog-ai.mjs');
+    let aiUsed = 0;
+    sections = await buildChangelogSectionsImproved({
+      ...common,
+      wants: (r) => r.unreleased || (!changelogUnreleasedOnly && (writesAll || !present(r.version))),
+      improve: async (items, { version }) => {
+        const res = await aiImproveEntries(items, { version, note: (m) => console.error(`⚠ ${m}`) });
+        if (res.ai) aiUsed++;
+        return res;
+      },
+    });
+    console.error(`Model tidied ${aiUsed} section(s).`);
+  } else {
+    sections = buildChangelogSections(common);
+  }
 
   if (tags.length === 0 && !releaseNotesFromRef) {
     console.error('No version tags found — the whole history is shown as unreleased.');
@@ -97,14 +197,6 @@ export function runChangelogMode() {
   if (changelogStdout) {
     console.log(changelogUnreleasedOnly ? wanted[0].markdown : renderChangelog(wanted).trimEnd());
     return;
-  }
-
-  const file = releaseNotesOutput || DEFAULT_CHANGELOG_FILE;
-  let existing = '';
-  try {
-    existing = fs.readFileSync(file, 'utf8');
-  } catch (err) {
-    if (err.code !== 'ENOENT') die(`Could not read ${file}: ${err.code || err.message}`);
   }
 
   const content =

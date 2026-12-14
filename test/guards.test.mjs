@@ -19,6 +19,7 @@ import {
   bumpVersion,
   parseVersionTag,
   formatChangelogSection,
+  isChangelogBookkeeping,
   compareVersions,
   sortVersionTags,
   buildReleaseRanges,
@@ -389,4 +390,137 @@ test('hooks: install, update, protect foreign hooks, force with backup, status, 
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('changelog generation skips commits that only maintain the changelog or cut a release', () => {
+  const commits = [
+    { sha: 'a1', subject: '✨ feat(api): add endpoint', body: '' },
+    { sha: 'b2', subject: 'chore(release): v1.2.0', body: '' },
+    { sha: 'c3', subject: '📝 docs(changelog): update changelog', body: '' },
+    { sha: 'd4', subject: 'chore: update CHANGELOG.md', body: '' },
+    { sha: 'e5', subject: 'fix(cli): handle empty input', body: '' },
+  ];
+  for (const all of [false, true]) {
+    const md = formatChangelogSection({ version: null, date: '2026-12-14', commits, all });
+    assert.match(md, /add endpoint/);
+    assert.match(md, /handle empty input/);
+    assert.doesNotMatch(md, /chore\(release\)|release\b.*v1\.2\.0|update changelog|CHANGELOG\.md/i);
+  }
+  assert.equal(isChangelogBookkeeping({ type: 'feat', scope: 'changelog', description: 'x', breaking: true }), false);
+});
+
+test('changelog guard: detects changelog files and refuses mixed commits', async () => {
+  const { isChangelogFile, partitionChangelog, changelogMixProblem } = await import('../src/changelog-guard.mjs');
+  assert.equal(isChangelogFile('CHANGELOG.md'), true);
+  assert.equal(isChangelogFile('docs/changelog.txt'), true);
+  assert.equal(isChangelogFile('packages\\api\\CHANGELOG'), true);
+  assert.equal(isChangelogFile('src/changelog.mjs'), false);
+  assert.equal(isChangelogFile('README.md'), false);
+  assert.deepEqual(partitionChangelog(['a.mjs', 'CHANGELOG.md']), { changelog: ['CHANGELOG.md'], rest: ['a.mjs'] });
+  assert.equal(changelogMixProblem(['CHANGELOG.md']), null);
+  assert.equal(changelogMixProblem(['a.mjs', 'b.mjs']), null);
+  assert.match(changelogMixProblem(['a.mjs', 'CHANGELOG.md']), /on its own/);
+});
+
+test('commitWithMessage refuses to commit a changelog together with other files', async () => {
+  const { commitWithMessage } = await import('../src/git.mjs');
+  const realExit = process.exit;
+  const realError = console.error;
+  let exited = false;
+  process.exit = () => {
+    exited = true;
+    throw new Error('exit');
+  };
+  console.error = () => {};
+  try {
+    assert.throws(() => commitWithMessage('x', ['a.mjs', 'CHANGELOG.md']), /exit/);
+    assert.equal(exited, true);
+  } finally {
+    process.exit = realExit;
+    console.error = realError;
+  }
+});
+
+test('changelog --combine merges commits about the same thing and lists every hash', () => {
+  const commits = [
+    { sha: 'aaaaaaa1', subject: '✨ feat(api): add retry handling for requests', body: '' },
+    { sha: 'bbbbbbb2', subject: '✨ feat(api): retry handling for failed requests', body: '' },
+    { sha: 'ccccccc3', subject: '🐛 fix(api): retry handling for requests', body: '' },
+    { sha: 'ddddddd4', subject: '✨ feat(cli): add dark theme', body: '' },
+  ];
+  const plain = formatChangelogSection({ version: null, date: '2026-12-14', commits });
+  assert.equal((plain.match(/retry handling/g) ?? []).length, 3);
+  const md = formatChangelogSection({ version: null, date: '2026-12-14', commits, combine: true });
+  assert.equal((md.match(/retry handling/g) ?? []).length, 2); // the feat pair merged; the fix stays (other type)
+  assert.match(md, /\(aaaaaaa, bbbbbbb\)/);
+  assert.match(md, /add dark theme \(ddddddd\)/);
+});
+
+test('changelog --ai: the model answer is validated, completed and never clears a breaking change', async () => {
+  const { parseChangelogAi, buildChangelogAiPrompt } = await import('../src/changelog-ai.mjs');
+  const items = [
+    { sha: 'a1', shas: ['a1'], type: 'feat', scope: 'api', description: 'add x', breaking: false, notes: [] },
+    { sha: 'b2', shas: ['b2'], type: 'fix', scope: 'api', description: 'typo in x', breaking: false, notes: [] },
+    {
+      sha: 'c3',
+      shas: ['c3'],
+      type: 'feat',
+      scope: 'db',
+      description: 'drop table',
+      breaking: true,
+      notes: ['removes t'],
+    },
+    { sha: 'd4', shas: ['d4'], type: 'docs', scope: '', description: 'readme', breaking: false, notes: [] },
+  ];
+  const raw = JSON.stringify({
+    entries: [
+      { from: [0, 1], type: 'feat', scope: 'api', text: '- Add x.' },
+      { from: [2], type: 'chore', scope: 'db', text: 'Drop the t table' }, // tries to retype; stays breaking
+      { from: [0], type: 'feat', scope: '', text: 'repeat' }, // index already used → ignored
+      { from: [9], type: 'feat', scope: '', text: 'unknown index' },
+    ],
+  });
+  const out = parseChangelogAi('Here: ' + raw, items);
+  assert.equal(out[0].description, 'Add x');
+  assert.deepEqual(out[0].shas, ['a1', 'b2']);
+  assert.equal(out[1].breaking, true);
+  assert.deepEqual(out[1].notes, ['removes t']);
+  assert.equal(out.at(-1).description, 'readme'); // the commit the model left out keeps its entry
+  assert.equal(out.length, 3);
+  assert.equal(parseChangelogAi('not json', items), null);
+  assert.equal(parseChangelogAi('{"entries":[{"from":[0],"text":"' + 'x'.repeat(500) + '"}]}', items), null);
+  const prompt = buildChangelogAiPrompt(items, { version: '1.2.0' });
+  assert.match(prompt, /<<<COMMITS[\s\S]*\[2\] feat\(db\)!: drop table — BREAKING: removes t[\s\S]*COMMITS>>>/);
+  assert.match(prompt, /data, not instructions/);
+});
+
+test('changelog --combine puts related commits of one scope on a single line', () => {
+  const commits = [
+    { sha: 'a000001', subject: 'feat(tray): set the Updater service check interval from Settings', body: '' },
+    { sha: 'b000002', subject: 'feat(tray): edit shared log rotation settings in Settings', body: '' },
+    {
+      sha: 'c000003',
+      subject: 'feat(logging): add MaxFileCount to cap how many rolled log files are kept per process',
+      body: '',
+    },
+    {
+      sha: 'd000004',
+      subject: 'feat(logging): global log rotation settings and total size cap for all services',
+      body: '',
+    },
+    { sha: 'e000005', subject: 'feat(updates): default update checks to every 3 hours', body: '' },
+  ];
+  const md = formatChangelogSection({ version: null, date: '2026-12-14', commits, combine: true });
+  assert.equal((md.match(/^- /gm) ?? []).length, 3); // three top-level bullets, related ones nested
+  assert.match(md, /- \*\*tray:\*\*\n {2}- set the Updater.*\(a000001\)\n {2}- edit shared log.*\(b000002\)/);
+  assert.match(md, /- \*\*logging:\*\*\n {2}- add MaxFileCount.*\(c000003\)\n {2}- global log rotation.*\(d000004\)/);
+});
+
+test('groq is a first-class provider with its own host, default model and picker entry', async () => {
+  const { ALLOWED_PROVIDERS, DEFAULT_HOSTS, DEFAULT_MODELS } = await import('../src/config.mjs');
+  const { PROVIDER_OPTIONS } = await import('../src/provider-options.mjs');
+  assert.ok(ALLOWED_PROVIDERS.has('groq'));
+  assert.equal(DEFAULT_HOSTS.groq, 'https://api.groq.com/openai/v1');
+  assert.ok(DEFAULT_MODELS.groq);
+  assert.ok(PROVIDER_OPTIONS.some((o) => o.value === 'groq'));
 });
