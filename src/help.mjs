@@ -320,7 +320,7 @@ export const TOPICS = {
       'commitsmith --changelog [--from <ref>] [--branch <ref>] [--release-version <v>] [--unreleased] [--all] [--output <file> | --stdout] [--rebuild]',
     ],
     description:
-      'Writes CHANGELOG.md (in the current directory) from git history: the unreleased changes first (commits since the newest tag), then every semver tag from newest to oldest with its date and the commits since the previous tag. Within each section breaking changes come first (with their footers), then commits grouped by type; ci, test, style and chore are hidden unless --all.',
+      'Writes CHANGELOG.md (in the current directory) from git history: the unreleased changes first (commits since the newest tag), then every semver tag from newest to oldest with its date and the commits since the previous tag. Within each section breaking changes come first (with their footers), then commits grouped by type; ci, test, style and chore are hidden unless --all. Commits that only maintain the changelog or cut a release (`chore(release): <tag>`, `docs(changelog): …`, "update CHANGELOG.md") are always left out.',
     options: [
       ['--stdout', 'Print the changelog instead of writing a file.'],
       [

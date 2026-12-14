@@ -19,6 +19,7 @@ import {
   bumpVersion,
   parseVersionTag,
   formatChangelogSection,
+  isChangelogBookkeeping,
   compareVersions,
   sortVersionTags,
   buildReleaseRanges,
@@ -389,4 +390,21 @@ test('hooks: install, update, protect foreign hooks, force with backup, status, 
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('changelog generation skips commits that only maintain the changelog or cut a release', () => {
+  const commits = [
+    { sha: 'a1', subject: '✨ feat(api): add endpoint', body: '' },
+    { sha: 'b2', subject: 'chore(release): v1.2.0', body: '' },
+    { sha: 'c3', subject: '📝 docs(changelog): update changelog', body: '' },
+    { sha: 'd4', subject: 'chore: update CHANGELOG.md', body: '' },
+    { sha: 'e5', subject: 'fix(cli): handle empty input', body: '' },
+  ];
+  for (const all of [false, true]) {
+    const md = formatChangelogSection({ version: null, date: '2026-12-14', commits, all });
+    assert.match(md, /add endpoint/);
+    assert.match(md, /handle empty input/);
+    assert.doesNotMatch(md, /chore\(release\)|release\b.*v1\.2\.0|update changelog|CHANGELOG\.md/i);
+  }
+  assert.equal(isChangelogBookkeeping({ type: 'feat', scope: 'changelog', description: 'x', breaking: true }), false);
 });

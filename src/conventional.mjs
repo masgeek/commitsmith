@@ -136,8 +136,22 @@ const entry = (c, withSha = true) =>
  * footers), then commits grouped by type. ci/test/style/chore are hidden
  * unless `all`. `version` null renders "[Unreleased]".
  */
+/**
+ * Commits that only maintain the changelog or cut a release (`chore(release): v1.2.0`,
+ * `docs(changelog): update`, "update CHANGELOG.md"). They describe the file itself, not a
+ * change to the project, so they never appear in generated sections, even with --all.
+ */
+export function isChangelogBookkeeping(classified) {
+  if (classified.breaking) return false;
+  if (classified.scope === 'release' && classified.type === 'chore') return true;
+  if (/^changelog$/i.test(classified.scope)) return true;
+  return /^(?:update|refresh|regenerate|rebuild|sync|add|generate)\s+(?:the\s+)?(?:change\s?log|changelog\.md)\b/i.test(
+    classified.description
+  );
+}
+
 export function formatChangelogSection({ version, date, commits, all = false }) {
-  const classified = commits.map(classifyCommit);
+  const classified = commits.map(classifyCommit).filter((c) => !isChangelogBookkeeping(c));
   const lines = [version ? `## [${version}] - ${date}` : '## [Unreleased]'];
 
   const breaking = classified.filter((c) => c.breaking);
