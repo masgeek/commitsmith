@@ -555,3 +555,18 @@ test('init merges into an existing config instead of replacing it', async () => 
   assert.equal(out.githubAppId, '123');
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('changelog target: --branch wins, otherwise main (local first), HEAD when there is no main', async () => {
+  const { defaultChangelogTarget, chooseChangelogTarget } = await import('../src/modes/changelog.mjs');
+  const has =
+    (...refs) =>
+    (ref) =>
+      refs.includes(ref);
+  assert.equal(defaultChangelogTarget(has('main', 'origin/main')), 'main');
+  assert.equal(defaultChangelogTarget(has('origin/main')), 'origin/main');
+  assert.equal(defaultChangelogTarget(has('master')), 'master');
+  assert.equal(defaultChangelogTarget(has('develop')), null);
+  assert.equal(await chooseChangelogTarget({ explicit: 'release/1', exists: has('main') }), 'release/1');
+  assert.equal(await chooseChangelogTarget({ exists: has('main') }), 'main');
+  assert.equal(await chooseChangelogTarget({ exists: has('develop') }), 'HEAD');
+});

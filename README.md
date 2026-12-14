@@ -539,6 +539,7 @@ only docs/test/ci/style/chore commits mean **none**. Tags keep the prefix of the
 Each section lists breaking changes first (with their footers), then commits by type;
 `ci`/`test`/`style`/`chore` are hidden unless `--all`.
 
+- **It is built against `main`** (or `master`; `origin/main` when there is no local one), not whatever you have checked out. On a terminal you are asked which branch to use, `main` preselected; `--stdout` and `-y` skip the question, `--branch <ref>` picks one explicitly, and a repo without `main` uses `HEAD`.
 - **It writes `CHANGELOG.md`** in the current directory by default (`--output <file>` picks
   another file, `--stdout` prints instead). The file is created if it is missing. If it
   exists it is _merged_, not overwritten: `[Unreleased]` is refreshed, releases that are missing are inserted in version
