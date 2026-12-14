@@ -8,17 +8,8 @@ import {
   isChangelogBookkeeping,
   visibleForChangelog,
 } from '../conventional.mjs';
-import * as clack from '@clack/prompts';
-import {
-  getCommitsDetailed,
-  listVersionTags,
-  isStrictAncestor,
-  resolveCommit,
-  listBranches,
-  getCurrentBranch,
-} from '../git.mjs';
-import { isInteractive } from '../tty.mjs';
-import { cancelled } from '../wizard-ui.mjs';
+import { getCommitsDetailed, listVersionTags, isStrictAncestor, resolveCommit } from '../git.mjs';
+import { canPrompt, chooseBranch, defaultReleaseBranch } from '../pickers.mjs';
 import {
   releaseNotesFromRef,
   releaseNotesBranch,
@@ -30,7 +21,6 @@ import {
   changelogStdout,
   changelogCombine,
   changelogAi,
-  autoYes,
 } from '../cli-args.mjs';
 
 /** Where the changelog is written when --output isn't given. */
@@ -87,32 +77,15 @@ export function buildChangelogSections({
 }
 
 /** The release branch the changelog is built against: main (or master), local first, else the remote's. */
-export function defaultChangelogTarget(exists = resolveCommit) {
-  return ['main', 'origin/main', 'master', 'origin/master'].find((ref) => exists(ref)) ?? null;
-}
+export const defaultChangelogTarget = defaultReleaseBranch;
 
 /**
  * Which ref the changelog is built against. An explicit --branch wins. Otherwise main, and on a terminal
  * (not with --stdout or -y) the user is asked, main preselected. Without a main branch it is HEAD.
  * Returns null when the prompt is cancelled.
  */
-export async function chooseChangelogTarget({ explicit = '', interactive = false, exists = resolveCommit } = {}) {
-  if (explicit) return explicit;
-  const main = defaultChangelogTarget(exists);
-  if (!interactive) return main ?? 'HEAD';
-
-  const current = getCurrentBranch();
-  const options = [];
-  if (main) options.push({ value: main, label: main, hint: 'the release branch (recommended)' });
-  for (const b of listBranches(12)) if (b !== main) options.push({ value: b, label: b });
-  options.push({ value: 'HEAD', label: `Current checkout (${current ?? 'HEAD'})` });
-  const choice = await clack.select({
-    message: 'Build the changelog against which branch?',
-    options,
-    initialValue: main ?? 'HEAD',
-  });
-  return cancelled(choice) ? null : choice;
-}
+export const chooseChangelogTarget = (opts = {}) =>
+  chooseBranch({ ...opts, message: 'Build the changelog against which branch?' });
 
 /**
  * Like buildChangelogSections, but each section the caller wants improved (`wants(version)`; the
@@ -184,7 +157,7 @@ export async function buildChangelogSectionsImproved({
 export async function runChangelogMode() {
   const targetRef = await chooseChangelogTarget({
     explicit: releaseNotesBranch,
-    interactive: isInteractive() && !changelogStdout && !autoYes,
+    interactive: canPrompt({ json: changelogStdout }),
   });
   if (!targetRef) return;
   if (!releaseNotesBranch) console.error(`Building the changelog against ${targetRef}.`);

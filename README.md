@@ -539,6 +539,7 @@ only docs/test/ci/style/chore commits mean **none**. Tags keep the prefix of the
 Each section lists breaking changes first (with their footers), then commits by type;
 `ci`/`test`/`style`/`chore` are hidden unless `--all`.
 
+- **Prompts:** on a terminal (never with `-y`, `--stdout` or `--json`) several commands ask what a flag would otherwise set: the branch (`--changelog`, `--bump`, `--release-tags`, `--pr`), where a range starts (`--bump`, `--lint-commits`), the version and whether to push / create a GitHub Release (`--release`), which tags to publish (`--release-tags`), the period (`--standup`) and which hooks (`hook install`). Passing the flag skips the question.
 - **It is built against `main`** (or `master`; `origin/main` when there is no local one), not whatever you have checked out. On a terminal you are asked which branch to use, `main` preselected; `--stdout` and `-y` skip the question, `--branch <ref>` picks one explicitly, and a repo without `main` uses `HEAD`.
 - **It writes `CHANGELOG.md`** in the current directory by default (`--output <file>` picks
   another file, `--stdout` prints instead). The file is created if it is missing. If it

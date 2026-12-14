@@ -3,6 +3,7 @@ import path from 'node:path';
 import { getHooksDir } from '../git.mjs';
 import { hookAction, hookPrePush, hookForce } from '../cli-args.mjs';
 import { die } from '../die.mjs';
+import { canPrompt, chooseHooks } from '../pickers.mjs';
 
 /** Present in every hook we write, so we only ever touch our own. */
 export const HOOK_MARKER = '# commitsmith-managed hook';
@@ -84,15 +85,21 @@ export function hookStatus(dir) {
 }
 
 /** `commitsmith hook install [--pre-push] [--force] | uninstall | status` */
-export function runHookMode() {
+export async function runHookMode() {
   const dir = getHooksDir();
 
   if (hookAction === 'install') {
-    const results = installHooks(dir, { names: hookNames({ prePush: hookPrePush }), force: hookForce });
+    // On a terminal without --pre-push, the hooks are chosen (the two offline ones preselected).
+    let names = hookNames({ prePush: hookPrePush });
+    if (!hookPrePush && canPrompt()) {
+      names = await chooseHooks();
+      if (!names) return;
+    }
+    const results = installHooks(dir, { names, force: hookForce });
     results.forEach((r) => console.log(`${r.status.padEnd(9)} ${r.name}${r.reason ? ` — ${r.reason}` : ''}`));
     console.log(`\nHooks directory: ${dir}`);
     console.log('pre-commit scans for secrets, commit-msg checks the message format; both run offline.');
-    if (!hookPrePush)
+    if (!hookPrePush && !names.includes('pre-push'))
       console.log('Add --pre-push to also gate pushes on unflagged breaking changes (calls your model).');
     console.log('They need `commitsmith` on your PATH (otherwise they do nothing). Bypass once with --no-verify.');
     if (results.some((r) => r.status === 'skipped')) process.exitCode = 1;
