@@ -23,7 +23,10 @@ function parseModelList(value) {
   return items.map((m) => String(m).trim()).filter(Boolean);
 }
 
-export const ALLOWED_PROVIDERS = new Set(['ollama', 'ollama-cloud', 'openai', 'anthropic', 'groq']);
+/** Providers that speak the OpenAI chat-completions protocol (same client, own host and default model). */
+export const OPENAI_COMPATIBLE = new Set(['openai', 'groq', 'openrouter', 'gemini', 'mistral', 'deepseek']);
+
+export const ALLOWED_PROVIDERS = new Set(['ollama', 'ollama-cloud', 'anthropic', ...OPENAI_COMPATIBLE]);
 
 export const DEFAULT_HOSTS = {
   ollama: 'http://localhost:11434',
@@ -31,6 +34,10 @@ export const DEFAULT_HOSTS = {
   openai: 'https://api.openai.com/v1',
   anthropic: 'https://api.anthropic.com',
   groq: 'https://api.groq.com/openai/v1',
+  openrouter: 'https://openrouter.ai/api/v1',
+  gemini: 'https://generativelanguage.googleapis.com/v1beta/openai',
+  mistral: 'https://api.mistral.ai/v1',
+  deepseek: 'https://api.deepseek.com',
 };
 
 export const DEFAULT_MODELS = {
@@ -39,6 +46,10 @@ export const DEFAULT_MODELS = {
   openai: 'gpt-4o-mini',
   anthropic: 'claude-haiku-5-5',
   groq: 'llama-3.3-70b-versatile',
+  openrouter: 'openai/gpt-4o-mini',
+  gemini: 'gemini-2.0-flash',
+  mistral: 'mistral-small-latest',
+  deepseek: 'deepseek-chat',
 };
 
 let cached;

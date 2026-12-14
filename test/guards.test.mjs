@@ -524,3 +524,34 @@ test('groq is a first-class provider with its own host, default model and picker
   assert.ok(DEFAULT_MODELS.groq);
   assert.ok(PROVIDER_OPTIONS.some((o) => o.value === 'groq'));
 });
+
+test('OpenAI-compatible providers all have a host, a default model and a picker entry', async () => {
+  const { OPENAI_COMPATIBLE, ALLOWED_PROVIDERS, DEFAULT_HOSTS, DEFAULT_MODELS } = await import('../src/config.mjs');
+  const { PROVIDER_OPTIONS } = await import('../src/provider-options.mjs');
+  for (const p of ['openai', 'groq', 'openrouter', 'gemini', 'mistral', 'deepseek']) {
+    assert.ok(OPENAI_COMPATIBLE.has(p) && ALLOWED_PROVIDERS.has(p), p);
+    assert.match(DEFAULT_HOSTS[p], /^https:\/\//, p);
+    assert.ok(DEFAULT_MODELS[p], p);
+    assert.ok(
+      PROVIDER_OPTIONS.some((o) => o.value === p),
+      p
+    );
+  }
+  assert.ok(!OPENAI_COMPATIBLE.has('anthropic'));
+});
+
+test('init merges into an existing config instead of replacing it', async () => {
+  const { mergeConfigFile } = await import('../src/modes/init-github.mjs');
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cs-init-'));
+  const file = path.join(dir, 'config.json');
+  fs.writeFileSync(file, JSON.stringify({ provider: 'ollama', commitRules: { types: ['feat'] }, githubAppId: '123' }));
+  mergeConfigFile(file, { provider: 'groq', model: 'm', host: 'h', breakingDetection: true });
+  const out = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.equal(out.provider, 'groq');
+  assert.deepEqual(out.commitRules, { types: ['feat'] });
+  assert.equal(out.githubAppId, '123');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
