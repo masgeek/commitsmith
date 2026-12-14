@@ -1,6 +1,13 @@
 import fs from 'node:fs';
 import chalk from 'chalk';
-import { getWorkingDiffPreferStaged, getCommitsDetailed, getDefaultBranch, resolveCommit } from '../git.mjs';
+import {
+  getWorkingDiffPreferStaged,
+  getCommitsDetailed,
+  getDefaultBranch,
+  resolveCommit,
+  getStagedFiles,
+} from '../git.mjs';
+import { changelogMixProblem } from '../changelog-guard.mjs';
 import { releaseNotesFromRef, releaseNotesBranch } from '../cli-args.mjs';
 import { scanDiff } from '../secret-guard.mjs';
 import { lintCommitMessage } from '../conventional.mjs';
@@ -10,9 +17,18 @@ import { die } from '../die.mjs';
 /**
  * `--scan`: offline, read-only secret scan of the staged changes (or the
  * unstaged ones when nothing is staged). No model, no network. Exit 1 when
- * anything is found, so it works as a pre-commit hook.
+ * anything is found, so it works as a pre-commit hook. The same hook also
+ * refuses a commit that mixes a changelog with other files.
  */
 export function runScanMode() {
+  const mix = changelogMixProblem(getStagedFiles());
+  if (mix) {
+    console.error(chalk.red(`✖ ${mix}`));
+    console.error('Unstage one side (git restore --staged <file>) or bypass once with `git commit --no-verify`.');
+    process.exitCode = 1;
+    return;
+  }
+
   const input = getWorkingDiffPreferStaged();
   if (!input) {
     console.log('Nothing to scan: no staged or unstaged changes.');

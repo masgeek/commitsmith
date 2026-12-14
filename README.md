@@ -57,8 +57,8 @@ templates or config-loading machinery in the way.
     ```bash
     ollama pull qwen2.5-coder:7b
     ```
-  - An [Ollama Cloud](https://ollama.com), [OpenAI](https://platform.openai.com), or
-    [Anthropic](https://console.anthropic.com) API key — see [Providers](#providers)
+  - An [Ollama Cloud](https://ollama.com), [OpenAI](https://platform.openai.com),
+    [Anthropic](https://console.anthropic.com), or [Groq](https://console.groq.com) API key — see [Providers](#providers)
 
 ---
 
@@ -67,12 +67,17 @@ templates or config-loading machinery in the way.
 Set via `COMMITSMITH_PROVIDER` (env var or `provider` in a config file — see
 [Configuration](#configuration)). Default: `ollama`.
 
-| Provider                                   | `COMMITSMITH_PROVIDER` | API key required            | Default host                |
-| ------------------------------------------ | ---------------------- | --------------------------- | --------------------------- |
-| Local Ollama                               | `ollama`               | no                          | `http://localhost:11434`    |
-| Ollama Cloud                               | `ollama-cloud`         | yes (`COMMITSMITH_API_KEY`) | `https://ollama.com`        |
-| OpenAI (or any OpenAI-compatible endpoint) | `openai`               | yes                         | `https://api.openai.com/v1` |
-| Anthropic                                  | `anthropic`            | yes                         | `https://api.anthropic.com` |
+| Provider                                   | `COMMITSMITH_PROVIDER` | API key required            | Default host                                              |
+| ------------------------------------------ | ---------------------- | --------------------------- | --------------------------------------------------------- |
+| Local Ollama                               | `ollama`               | no                          | `http://localhost:11434`                                  |
+| Ollama Cloud                               | `ollama-cloud`         | yes (`COMMITSMITH_API_KEY`) | `https://ollama.com`                                      |
+| OpenAI (or any OpenAI-compatible endpoint) | `openai`               | yes                         | `https://api.openai.com/v1`                               |
+| Anthropic                                  | `anthropic`            | yes                         | `https://api.anthropic.com`                               |
+| Groq                                       | `groq`                 | yes                         | `https://api.groq.com/openai/v1`                          |
+| OpenRouter                                 | `openrouter`           | yes                         | `https://openrouter.ai/api/v1`                            |
+| Google Gemini                              | `gemini`               | yes                         | `https://generativelanguage.googleapis.com/v1beta/openai` |
+| Mistral                                    | `mistral`              | yes                         | `https://api.mistral.ai/v1`                               |
+| DeepSeek                                   | `deepseek`             | yes                         | `https://api.deepseek.com`                                |
 
 ```bash
 # Local Ollama (default) — nothing to set
@@ -87,9 +92,18 @@ COMMITSMITH_PROVIDER=openai COMMITSMITH_API_KEY=sk-... COMMITSMITH_MODEL=gpt-4o-
 # Anthropic
 COMMITSMITH_PROVIDER=anthropic COMMITSMITH_API_KEY=sk-ant-... COMMITSMITH_MODEL=claude-haiku-5-5 commitsmith
 
-# Any OpenAI-compatible endpoint (Groq, Together, OpenRouter, a self-hosted
-# vLLM/LM Studio server, etc.) — just point COMMITSMITH_PROVIDER=openai at it:
-COMMITSMITH_PROVIDER=openai COMMITSMITH_HOST=https://api.groq.com/openai/v1 COMMITSMITH_API_KEY=... COMMITSMITH_MODEL=llama-3.3-70b-versatile commitsmith
+# Groq — https://console.groq.com/keys (default model llama-3.3-70b-versatile)
+COMMITSMITH_PROVIDER=groq COMMITSMITH_API_KEY=gsk_... commitsmith
+
+# OpenRouter (model ids like openai/gpt-4o-mini), Gemini, Mistral, DeepSeek — same shape:
+COMMITSMITH_PROVIDER=openrouter COMMITSMITH_API_KEY=sk-or-... COMMITSMITH_MODEL=anthropic/claude-3.5-haiku commitsmith
+COMMITSMITH_PROVIDER=gemini COMMITSMITH_API_KEY=... commitsmith      # gemini-2.0-flash
+COMMITSMITH_PROVIDER=mistral COMMITSMITH_API_KEY=... commitsmith     # mistral-small-latest
+COMMITSMITH_PROVIDER=deepseek COMMITSMITH_API_KEY=... commitsmith    # deepseek-chat
+
+# Any other OpenAI-compatible endpoint (Together, OpenRouter, a self-hosted
+# vLLM/LM Studio server, etc.) — point COMMITSMITH_PROVIDER=openai at it:
+COMMITSMITH_PROVIDER=openai COMMITSMITH_HOST=https://api.together.xyz/v1 COMMITSMITH_API_KEY=... COMMITSMITH_MODEL=<model> commitsmith
 ```
 
 `--split`/`--group` relatedness detection, `--check`, and `--release-notes` use
@@ -924,19 +938,19 @@ commitsmith init
 ```
 
 Safe to run before Ollama is reachable, outside a git repo, and right after
-installing. Re-run it any time to overwrite a config (it asks first).
+installing. Re-run it any time: the current values are preselected, only the provider settings are updated, and every other key is kept (it asks first).
 
-| Variable                              | Default                          | Description                                                                                                                                    |
-| ------------------------------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `COMMITSMITH_PROVIDER`                | `ollama`                         | `ollama` \| `ollama-cloud` \| `openai` \| `anthropic` — see [Providers](#providers)                                                            |
-| `COMMITSMITH_API_KEY`                 | _(none)_                         | required for every provider except local `ollama`                                                                                              |
-| `COMMITSMITH_MODEL`                   | provider-dependent               | model to use (see [Providers](#providers) for each provider's default)                                                                         |
-| `COMMITSMITH_HOST`                    | provider's standard API base URL | override to point `openai` at a compatible endpoint, or any provider at a proxy                                                                |
-| `COMMITSMITH_MAX_DIFF`                | `6000`                           | Max characters of diff sent per request (larger diffs are truncated)                                                                           |
-| `COMMITSMITH_TIMEOUT_MS`              | `60000`                          | Per-request inactivity timeout, in milliseconds (resets on every streamed chunk)                                                               |
-| `COMMITSMITH_GROUP_MAX_DIFF_PER_FILE` | `1200`                           | Max characters of _each file's_ diff sent during `--split`/`--group` relatedness detection (all staged files are sent together in one request) |
-| `COMMITSMITH_RELEASE_NOTES_CONTEXT`   | _(none)_                         | short product description injected into the `--release-notes` prompt (config key `releaseNotesContext`)                                        |
-| `COMMITSMITH_FALLBACK_MODELS`         | _(none)_                         | comma-separated models to try, in order, on the same provider, if the primary model fails or times out                                         |
+| Variable                              | Default                          | Description                                                                                                                                          |
+| ------------------------------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `COMMITSMITH_PROVIDER`                | `ollama`                         | `ollama` \| `ollama-cloud` \| `openai` \| `anthropic` \| `groq` \| `openrouter` \| `gemini` \| `mistral` \| `deepseek` — see [Providers](#providers) |
+| `COMMITSMITH_API_KEY`                 | _(none)_                         | required for every provider except local `ollama`                                                                                                    |
+| `COMMITSMITH_MODEL`                   | provider-dependent               | model to use (see [Providers](#providers) for each provider's default)                                                                               |
+| `COMMITSMITH_HOST`                    | provider's standard API base URL | override to point `openai` at a compatible endpoint, or any provider at a proxy                                                                      |
+| `COMMITSMITH_MAX_DIFF`                | `6000`                           | Max characters of diff sent per request (larger diffs are truncated)                                                                                 |
+| `COMMITSMITH_TIMEOUT_MS`              | `60000`                          | Per-request inactivity timeout, in milliseconds (resets on every streamed chunk)                                                                     |
+| `COMMITSMITH_GROUP_MAX_DIFF_PER_FILE` | `1200`                           | Max characters of _each file's_ diff sent during `--split`/`--group` relatedness detection (all staged files are sent together in one request)       |
+| `COMMITSMITH_RELEASE_NOTES_CONTEXT`   | _(none)_                         | short product description injected into the `--release-notes` prompt (config key `releaseNotesContext`)                                              |
+| `COMMITSMITH_FALLBACK_MODELS`         | _(none)_                         | comma-separated models to try, in order, on the same provider, if the primary model fails or times out                                               |
 
 ### Config file
 

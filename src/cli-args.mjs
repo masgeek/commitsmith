@@ -29,6 +29,8 @@ export const changelogMode = args.includes('--changelog');
 export const changelogAll = args.includes('--all');
 export const changelogUnreleasedOnly = args.includes('--unreleased');
 export const changelogRebuild = args.includes('--rebuild');
+export const changelogCombine = args.includes('--combine');
+export const changelogAi = args.includes('--ai');
 export const changelogStdout = args.includes('--stdout');
 export const hookMode = args[0] === 'hook';
 export const hookAction = hookMode ? (args[1] ?? 'status') : null;

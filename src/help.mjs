@@ -320,7 +320,7 @@ export const TOPICS = {
       'commitsmith --changelog [--from <ref>] [--branch <ref>] [--release-version <v>] [--unreleased] [--all] [--output <file> | --stdout] [--rebuild]',
     ],
     description:
-      'Writes CHANGELOG.md (in the current directory) from git history: the unreleased changes first (commits since the newest tag), then every semver tag from newest to oldest with its date and the commits since the previous tag. Within each section breaking changes come first (with their footers), then commits grouped by type; ci, test, style and chore are hidden unless --all.',
+      'Writes CHANGELOG.md (in the current directory) from git history: the unreleased changes first (commits since the newest tag), then every semver tag from newest to oldest with its date and the commits since the previous tag. Within each section breaking changes come first (with their footers), then commits grouped by type; ci, test, style and chore are hidden unless --all. Commits that only maintain the changelog or cut a release (`chore(release): <tag>`, `docs(changelog): …`, "update CHANGELOG.md") are always left out.',
     options: [
       ['--stdout', 'Print the changelog instead of writing a file.'],
       [
@@ -336,13 +336,25 @@ export const TOPICS = {
       ['--branch <ref>', 'History up to this ref instead of HEAD.'],
       ['--all', 'Include ci, test, style and chore commits.'],
       ['--rebuild', 'Regenerate the whole file, replacing hand edits.'],
+      [
+        '--combine',
+        'Merge commits of the same type and scope that are about the same thing into one entry listing every hash; related ones worded differently become sub-bullets under their scope (offline).',
+      ],
+      [
+        '--ai',
+        'Let the model merge commits that are one change and reword each entry for readers. Implies --combine; falls back to it when the model is unavailable.',
+      ],
     ],
     examples: [
       ['commitsmith --changelog', 'create or refresh CHANGELOG.md'],
+      ['commitsmith --changelog --combine', 'one entry per change instead of one per commit'],
+      ['commitsmith --changelog --ai', 'a model tidies the new sections'],
       ['commitsmith --changelog --release-version 1.1.0', 'cut 1.1.0: replaces [Unreleased]'],
       ['commitsmith --changelog --stdout', 'just print it'],
     ],
-    notes: ['Offline: no model is called. Only semver tags (1.2.3 or v1.2.3) reachable from the target are listed.'],
+    notes: [
+      'Offline unless you pass --ai: then the commit subjects of each section are sent to your model (through the secret guard). The model can only regroup and reword: every commit stays accounted for and breaking changes stay breaking. Without --rebuild only the unreleased section and releases missing from the file are sent. Only semver tags (1.2.3 or v1.2.3) reachable from the target are listed.',
+    ],
     see: ['bump', 'release-notes'],
   },
 
@@ -354,7 +366,7 @@ export const TOPICS = {
       'commitsmith --release [--release-version <v>] [--no-changelog] [--push] [--github [--draft] [--as-bot]] [-y]',
     ],
     description:
-      'Does the whole release: picks the next version from the commits since the last tag, writes it into package.json, adds a section to CHANGELOG.md, commits "chore(release): <tag>", and creates an annotated tag. With --push it pushes the branch and the tag; with --github it also creates the GitHub Release, using this version’s changelog section as the body. A preview until you confirm or pass -y; it refuses to start with uncommitted changes and never force-pushes.',
+      'Does the whole release: picks the next version from the commits since the last tag, writes it into package.json, adds a section to CHANGELOG.md, commits the version as "chore(release): <tag>" and the changelog on its own as "docs(changelog): …", and creates an annotated tag. With --push it pushes the branch and the tag; with --github it also creates the GitHub Release, using this version’s changelog section as the body. A preview until you confirm or pass -y; it refuses to start with uncommitted changes and never force-pushes.',
     options: [
       ['--release-version <v>', 'Release this version instead of the suggested one (must be newer than the current).'],
       ['--no-changelog', 'Skip CHANGELOG.md.'],
@@ -663,7 +675,10 @@ export const TOPICS = {
     description:
       'Precedence: environment variable > config file > OS keychain (API key only) > built-in default. The config file is a cosmiconfig-style "commitsmith" config (.commitsmithrc.json, a "commitsmith" key in package.json, …) or your global config. A project config replaces the global one, except commitRules, ticket and GitHub App keys, which fall back to it.',
     options: [
-      ['COMMITSMITH_PROVIDER', 'ollama (default) | ollama-cloud | openai | anthropic'],
+      [
+        'COMMITSMITH_PROVIDER',
+        'ollama (default) | ollama-cloud | openai | anthropic | groq | openrouter | gemini | mistral | deepseek',
+      ],
       ['COMMITSMITH_MODEL / _HOST / _API_KEY', 'model, API host and key (keychain is used when no key is set)'],
       ['COMMITSMITH_MAX_DIFF / _TIMEOUT_MS', 'characters of diff sent (6000) and request timeout (60000)'],
       ['COMMITSMITH_GROUP_MAX_DIFF_PER_FILE', 'per-file diff budget in --group (1200)'],
@@ -746,6 +761,7 @@ const FLAG_TOPICS = {
   '--changelog': 'changelog',
   '--unreleased': 'changelog',
   '--rebuild': 'changelog',
+  '--combine': 'changelog',
   '--stdout': 'changelog',
   '--release-version': 'changelog',
   '--release-notes': 'release-notes',

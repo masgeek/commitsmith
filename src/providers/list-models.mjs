@@ -1,3 +1,4 @@
+import { OPENAI_COMPATIBLE } from '../config.mjs';
 /**
  * Live "what models are available" lookups used by `commitsmith init` to offer
  * a real list instead of a hardcoded placeholder. Takes host/apiKey as
@@ -38,7 +39,7 @@ async function listAnthropicModels(host, apiKey) {
 
 /** Returns a model-id list for the given provider, or throws if it couldn't be fetched. */
 export async function listModelsFor(provider, host, apiKey) {
-  if (provider === 'openai') return listOpenAiModels(host, apiKey);
+  if (OPENAI_COMPATIBLE.has(provider)) return listOpenAiModels(host, apiKey);
   if (provider === 'anthropic') return listAnthropicModels(host, apiKey);
   return listOllamaModels(host, apiKey); // ollama + ollama-cloud share the NDJSON API shape
 }

@@ -1,5 +1,5 @@
 import ora from 'ora';
-import { loadConfig } from '../config.mjs';
+import { loadConfig, OPENAI_COMPATIBLE } from '../config.mjs';
 import { die } from '../die.mjs';
 import { guardPrompt } from '../secret-guard.mjs';
 import { noSecretGuard } from '../cli-args.mjs';
@@ -9,7 +9,8 @@ import { callAnthropicOnce } from './anthropic.mjs';
 
 async function callModelOnce(prompt, model, spinner) {
   const { PROVIDER } = await loadConfig();
-  if (PROVIDER === 'openai') return callOpenAiOnce(prompt, model, spinner);
+  // Groq, OpenRouter, Gemini, Mistral and DeepSeek speak the OpenAI protocol (host and model come from config).
+  if (OPENAI_COMPATIBLE.has(PROVIDER)) return callOpenAiOnce(prompt, model, spinner);
   if (PROVIDER === 'anthropic') return callAnthropicOnce(prompt, model, spinner);
   if (PROVIDER === 'ollama-cloud') return callOllamaCloudOnce(prompt, model, spinner);
   return callOllamaOnce(prompt, model, spinner);
@@ -51,7 +52,7 @@ export async function callModel(rawPrompt, label = 'response') {
 export async function probeProvider() {
   const { PROVIDER, API_KEY, HOST } = await loadConfig();
 
-  if (PROVIDER === 'openai' || PROVIDER === 'anthropic') {
+  if (OPENAI_COMPATIBLE.has(PROVIDER) || PROVIDER === 'anthropic') {
     return API_KEY
       ? { ok: true }
       : {

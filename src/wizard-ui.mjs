@@ -14,7 +14,7 @@ export function cancelled(value) {
 }
 
 /** Asks which model to use, offering a live-fetched list when one's available, else a free-text fallback. */
-export async function promptForModel(provider, host, apiKey) {
+export async function promptForModel(provider, host, apiKey, current = DEFAULT_MODELS[provider]) {
   const s = clack.spinner();
   s.start('Fetching available models...');
 
@@ -28,24 +28,19 @@ export async function promptForModel(provider, host, apiKey) {
   }
 
   if (models.length === 0) {
-    return clack.text({
-      message: 'Model to use',
-      placeholder: DEFAULT_MODELS[provider],
-      defaultValue: DEFAULT_MODELS[provider],
-    });
+    return clack.text({ message: 'Model to use', placeholder: current, defaultValue: current });
   }
 
+  // The model already configured (when there is one) is preselected, even if the provider's list lacks it.
+  const options = models.map((m) => ({ value: m, label: m }));
+  if (current && !models.includes(current)) options.unshift({ value: current, label: current, hint: 'current' });
   const choice = await clack.select({
     message: 'Model to use',
-    options: [...models.map((m) => ({ value: m, label: m })), { value: CUSTOM_MODEL, label: 'Other (type manually)' }],
-    initialValue: models.includes(DEFAULT_MODELS[provider]) ? DEFAULT_MODELS[provider] : models[0],
+    options: [...options, { value: CUSTOM_MODEL, label: 'Other (type manually)' }],
+    initialValue: current || models[0],
   });
   if (cancelled(choice)) return choice;
   if (choice !== CUSTOM_MODEL) return choice;
 
-  return clack.text({
-    message: 'Model name',
-    placeholder: DEFAULT_MODELS[provider],
-    defaultValue: DEFAULT_MODELS[provider],
-  });
+  return clack.text({ message: 'Model name', placeholder: current, defaultValue: current });
 }

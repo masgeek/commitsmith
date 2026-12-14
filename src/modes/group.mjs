@@ -1,6 +1,6 @@
-import { execFileSync } from 'node:child_process';
 import { loadConfig } from '../config.mjs';
-import { getStagedDiff, getStagedFiles, truncateDiff } from '../git.mjs';
+import { getStagedDiff, getStagedFiles, truncateDiff, commitWithMessage } from '../git.mjs';
+import { partitionChangelog } from '../changelog-guard.mjs';
 import { buildGroupingPrompt } from '../prompts.mjs';
 import { parseGroupingResult } from '../parsing.mjs';
 import { callModel } from '../providers/index.mjs';
@@ -28,7 +28,13 @@ import { runStrictSplitMode } from './split.mjs';
  * committed if --commit/-y was passed), or false if the model's response
  * didn't parse into a valid grouping — the caller decides the fallback.
  */
-export async function runGroupedCommitFlow(files) {
+export async function runGroupedCommitFlow(allFiles) {
+  // A changelog is never grouped with other files: it is committed on its own afterwards.
+  const { changelog: changelogFiles, rest: files } = partitionChangelog(allFiles);
+  if (files.length === 0) {
+    await commitChangelogSeparately(changelogFiles);
+    return true;
+  }
   const { GROUP_MAX_DIFF_PER_FILE } = await loadConfig();
   const rules = await getEffectiveRules();
   const fileEntries = files.map((path) => ({
@@ -74,10 +80,27 @@ export async function runGroupedCommitFlow(files) {
       console.log(`Skipped group [${g.files.join(', ')}]. Files remain staged.`);
       continue;
     }
-    execFileSync('git', ['commit', '-m', finalMessage, '--', ...g.files], { stdio: 'inherit' });
+    commitWithMessage(finalMessage, g.files);
   }
+  await commitChangelogSeparately(changelogFiles);
   console.log('\nDone.');
   return true;
+}
+
+/** The changelog's own commit (its message is generated and confirmed like any other). */
+async function commitChangelogSeparately(changelogFiles) {
+  if (changelogFiles.length === 0 || !shouldCommit) return;
+  const label = changelogFiles.join(', ');
+  const message = await generateMessageForDiffText(getStagedDiff(changelogFiles), label);
+  const { proceed, message: finalMessage } = await confirmWithEdit(
+    `Commit ${label} on its own with this message?`,
+    message,
+    {
+      regenerate: (feedback) => generateMessageForDiffText(getStagedDiff(changelogFiles), label, feedback),
+    }
+  );
+  if (!proceed) return console.log(`Skipped ${label}. It remains staged.`);
+  commitWithMessage(finalMessage, changelogFiles);
 }
 
 /** Explicit alias of the --split default: always attempts grouping (never a strict-split fallback). */
