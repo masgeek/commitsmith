@@ -493,3 +493,25 @@ test('changelog --ai: the model answer is validated, completed and never clears 
   assert.match(prompt, /<<<COMMITS[\s\S]*\[2\] feat\(db\)!: drop table — BREAKING: removes t[\s\S]*COMMITS>>>/);
   assert.match(prompt, /data, not instructions/);
 });
+
+test('changelog --combine puts related commits of one scope on a single line', () => {
+  const commits = [
+    { sha: 'a000001', subject: 'feat(tray): set the Updater service check interval from Settings', body: '' },
+    { sha: 'b000002', subject: 'feat(tray): edit shared log rotation settings in Settings', body: '' },
+    {
+      sha: 'c000003',
+      subject: 'feat(logging): add MaxFileCount to cap how many rolled log files are kept per process',
+      body: '',
+    },
+    {
+      sha: 'd000004',
+      subject: 'feat(logging): global log rotation settings and total size cap for all services',
+      body: '',
+    },
+    { sha: 'e000005', subject: 'feat(updates): default update checks to every 3 hours', body: '' },
+  ];
+  const md = formatChangelogSection({ version: null, date: '2026-12-14', commits, combine: true });
+  assert.equal((md.match(/^- /gm) ?? []).length, 3);
+  assert.match(md, /\*\*tray:\*\* .*; .* \(a000001, b000002\)/);
+  assert.match(md, /\*\*logging:\*\* .*; .* \(c000003, d000004\)/);
+});

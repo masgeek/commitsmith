@@ -168,6 +168,13 @@ export function similarDescriptions(a, b) {
   return shared / Math.min(x.size, y.size) >= 0.75 || shared / (x.size + y.size - shared) >= 0.6;
 }
 
+/** Same scope and type, different wording, but the same topic: two shared words, or one long one ("settings"). */
+export function relatedDescriptions(a, b) {
+  const y = words(b);
+  const shared = [...words(a)].filter((w) => y.has(w));
+  return shared.length >= 2 || shared.some((w) => w.length >= 7);
+}
+
 /**
  * Merges entries of the same type and scope whose descriptions are about the same thing into one
  * entry that lists every commit. Order is kept (first occurrence wins); breaking is sticky.
@@ -176,20 +183,31 @@ export function combineSimilar(items) {
   const out = [];
   for (const c of items) {
     const shas = c.shas?.length ? c.shas : c.sha ? [c.sha] : [];
-    const into = out.find(
-      (o) =>
-        o.type === c.type &&
-        o.scope.toLowerCase() === c.scope.toLowerCase() &&
-        o.breaking === c.breaking &&
-        similarDescriptions(o.description, c.description)
-    );
+    const same = (o) =>
+      o.type === c.type && o.scope.toLowerCase() === c.scope.toLowerCase() && o.breaking === c.breaking;
+    const duplicate = out.find((o) => same(o) && similarDescriptions(o.description, c.description));
+    // Related but worded differently (one scope, one topic): keep both phrases on one line.
+    const related = duplicate
+      ? null
+      : out.find(
+          (o) =>
+            same(o) &&
+            c.scope &&
+            relatedDescriptions(o.description, c.description) &&
+            o.description.length + c.description.length < 200
+        );
+    const into = duplicate ?? related;
     if (!into) {
       out.push({ ...c, shas: [...shas], notes: [...(c.notes ?? [])] });
       continue;
     }
     for (const s of shas) if (!into.shas.includes(s)) into.shas.push(s);
     into.notes = uniqueNotes([...into.notes, ...(c.notes ?? [])]);
-    if (c.description.length > into.description.length) into.description = c.description;
+    if (duplicate) {
+      if (c.description.length > into.description.length) into.description = c.description;
+    } else {
+      into.description = `${into.description}; ${c.description}`;
+    }
   }
   return out;
 }
