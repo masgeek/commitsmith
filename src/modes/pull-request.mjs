@@ -20,6 +20,7 @@ import { extractTicket } from '../tickets.mjs';
 import { callModel } from '../providers/index.mjs';
 import { copyToClipboard } from '../clipboard.mjs';
 import { editMessageInEditor } from '../ui.mjs';
+import { canPrompt, chooseBranch } from '../pickers.mjs';
 import { prBase, prDraft, prCreate, prAsBot, autoYes, dryRun } from '../cli-args.mjs';
 import { die } from '../die.mjs';
 
@@ -48,7 +49,19 @@ export async function preparePullRequest() {
   const head = getCurrentBranch();
   if (!head) die('Detached HEAD: check out the branch you want to open a pull request from.');
 
-  const base = (prBase || getDefaultBranch() || '').replace(/^origin\//, '');
+  // On a terminal the base is picked (the default branch preselected); --base skips the question.
+  const defaultBase = getDefaultBranch();
+  const picked = canPrompt()
+    ? await chooseBranch({
+        explicit: prBase,
+        interactive: true,
+        message: 'Open the pull request against which branch?',
+        preferred: defaultBase,
+        withHead: false,
+      })
+    : prBase || defaultBase;
+  if (!picked) die('No base branch chosen.');
+  const base = (picked || '').replace(/^origin\//, '');
   if (!base) die('Could not determine the base branch. Pass --base <branch>.');
   if (base === head) die(`You are on "${base}", the base branch. Switch to a feature branch first.`);
 

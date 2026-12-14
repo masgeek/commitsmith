@@ -9,6 +9,7 @@ import {
   visibleForChangelog,
 } from '../conventional.mjs';
 import { getCommitsDetailed, listVersionTags, isStrictAncestor, resolveCommit } from '../git.mjs';
+import { canPrompt, chooseBranch, defaultReleaseBranch } from '../pickers.mjs';
 import {
   releaseNotesFromRef,
   releaseNotesBranch,
@@ -74,6 +75,17 @@ export function buildChangelogSections({
   }
   return sections;
 }
+
+/** The release branch the changelog is built against: main (or master), local first, else the remote's. */
+export const defaultChangelogTarget = defaultReleaseBranch;
+
+/**
+ * Which ref the changelog is built against. An explicit --branch wins. Otherwise main, and on a terminal
+ * (not with --stdout or -y) the user is asked, main preselected. Without a main branch it is HEAD.
+ * Returns null when the prompt is cancelled.
+ */
+export const chooseChangelogTarget = (opts = {}) =>
+  chooseBranch({ ...opts, message: 'Build the changelog against which branch?' });
 
 /**
  * Like buildChangelogSections, but each section the caller wants improved (`wants(version)`; the
@@ -143,7 +155,12 @@ export async function buildChangelogSectionsImproved({
  *                        are left as written (--rebuild regenerates the whole file)
  */
 export async function runChangelogMode() {
-  const targetRef = releaseNotesBranch || 'HEAD';
+  const targetRef = await chooseChangelogTarget({
+    explicit: releaseNotesBranch,
+    interactive: canPrompt({ json: changelogStdout }),
+  });
+  if (!targetRef) return;
+  if (!releaseNotesBranch) console.error(`Building the changelog against ${targetRef}.`);
   if (!resolveCommit(targetRef)) die(`--branch: "${targetRef}" is not a valid ref in this repo.`);
   if (releaseNotesFromRef && !resolveCommit(releaseNotesFromRef))
     die(`--from: "${releaseNotesFromRef}" is not a valid ref in this repo.`);
