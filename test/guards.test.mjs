@@ -408,3 +408,35 @@ test('changelog generation skips commits that only maintain the changelog or cut
   }
   assert.equal(isChangelogBookkeeping({ type: 'feat', scope: 'changelog', description: 'x', breaking: true }), false);
 });
+
+test('changelog guard: detects changelog files and refuses mixed commits', async () => {
+  const { isChangelogFile, partitionChangelog, changelogMixProblem } = await import('../src/changelog-guard.mjs');
+  assert.equal(isChangelogFile('CHANGELOG.md'), true);
+  assert.equal(isChangelogFile('docs/changelog.txt'), true);
+  assert.equal(isChangelogFile('packages\\api\\CHANGELOG'), true);
+  assert.equal(isChangelogFile('src/changelog.mjs'), false);
+  assert.equal(isChangelogFile('README.md'), false);
+  assert.deepEqual(partitionChangelog(['a.mjs', 'CHANGELOG.md']), { changelog: ['CHANGELOG.md'], rest: ['a.mjs'] });
+  assert.equal(changelogMixProblem(['CHANGELOG.md']), null);
+  assert.equal(changelogMixProblem(['a.mjs', 'b.mjs']), null);
+  assert.match(changelogMixProblem(['a.mjs', 'CHANGELOG.md']), /on its own/);
+});
+
+test('commitWithMessage refuses to commit a changelog together with other files', async () => {
+  const { commitWithMessage } = await import('../src/git.mjs');
+  const realExit = process.exit;
+  const realError = console.error;
+  let exited = false;
+  process.exit = () => {
+    exited = true;
+    throw new Error('exit');
+  };
+  console.error = () => {};
+  try {
+    assert.throws(() => commitWithMessage('x', ['a.mjs', 'CHANGELOG.md']), /exit/);
+    assert.equal(exited, true);
+  } finally {
+    process.exit = realExit;
+    console.error = realError;
+  }
+});

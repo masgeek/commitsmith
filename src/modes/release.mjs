@@ -37,6 +37,8 @@ import { die } from '../die.mjs';
 const CHANGELOG_FILE = 'CHANGELOG.md';
 
 export const releaseCommitMessage = (tag) => `chore(release): ${tag}`;
+/** The changelog is committed on its own, after the version commit. */
+export const changelogCommitMessage = (tag) => `docs(changelog): update changelog for ${tag}`;
 
 /** A changelog section's body without its "## [version] - date" heading — the text for a GitHub Release. */
 export function releaseBody(sectionMarkdown) {
@@ -105,7 +107,9 @@ export async function runReleaseMode() {
   const steps = [
     hasPkg ? `set package.json version → ${next}` : null,
     noChangelog ? null : `update ${CHANGELOG_FILE} with a [${next}] section`,
-    `commit "${releaseCommitMessage(tag)}" and tag ${tag}`,
+    hasPkg ? `commit "${releaseCommitMessage(tag)}"` : null,
+    noChangelog ? null : `commit "${changelogCommitMessage(tag)}" (the changelog is always its own commit)`,
+    `tag ${tag}`,
     releasePush ? `push ${branch} and ${tag} to origin` : null,
     releaseGithub ? `create the GitHub Release ${tag}${prDraft ? ' (draft)' : ''}` : null,
   ].filter(Boolean);
@@ -144,6 +148,7 @@ export async function runReleaseMode() {
   }
 
   const files = [];
+  let changelogWritten = null;
   if (hasPkg) {
     fs.writeFileSync('package.json', setPackageVersion(r.pkgText, next), 'utf8');
     files.push('package.json');
@@ -170,12 +175,17 @@ export async function runReleaseMode() {
       existing.trim() ? mergeChangelogSections(existing, sections) : renderChangelog(sections),
       'utf8'
     );
-    files.push(file);
+    changelogWritten = file;
   }
 
+  // The changelog never shares a commit with other files.
   if (files.length > 0) {
     git(['add', '--', ...files]);
-    git(['commit', '-m', releaseCommitMessage(tag)]);
+    git(['commit', '-m', releaseCommitMessage(tag), '--', ...files]);
+  }
+  if (changelogWritten) {
+    git(['add', '--', changelogWritten]);
+    git(['commit', '-m', changelogCommitMessage(tag), '--', changelogWritten]);
   }
   git(['tag', '-a', tag, '-m', tag]);
   console.log(chalk.green(`\n✔ Committed and tagged ${tag}.`));

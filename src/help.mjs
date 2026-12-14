@@ -354,7 +354,7 @@ export const TOPICS = {
       'commitsmith --release [--release-version <v>] [--no-changelog] [--push] [--github [--draft] [--as-bot]] [-y]',
     ],
     description:
-      'Does the whole release: picks the next version from the commits since the last tag, writes it into package.json, adds a section to CHANGELOG.md, commits "chore(release): <tag>", and creates an annotated tag. With --push it pushes the branch and the tag; with --github it also creates the GitHub Release, using this version’s changelog section as the body. A preview until you confirm or pass -y; it refuses to start with uncommitted changes and never force-pushes.',
+      'Does the whole release: picks the next version from the commits since the last tag, writes it into package.json, adds a section to CHANGELOG.md, commits the version as "chore(release): <tag>" and the changelog on its own as "docs(changelog): …", and creates an annotated tag. With --push it pushes the branch and the tag; with --github it also creates the GitHub Release, using this version’s changelog section as the body. A preview until you confirm or pass -y; it refuses to start with uncommitted changes and never force-pushes.',
     options: [
       ['--release-version <v>', 'Release this version instead of the suggested one (must be newer than the current).'],
       ['--no-changelog', 'Skip CHANGELOG.md.'],

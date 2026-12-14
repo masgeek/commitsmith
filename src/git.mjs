@@ -2,6 +2,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { die } from './die.mjs';
 import { sortVersionTags } from './conventional.mjs';
+import { changelogMixProblem } from './changelog-guard.mjs';
 
 export function assertGitRepo() {
   try {
@@ -174,11 +175,15 @@ export function extractPathFromFileDiff(fileDiff) {
 }
 
 export function commitWithMessage(message, pathspec) {
-  const args = pathspec ? ['commit', '-m', message, '--', pathspec] : ['commit', '-m', message];
+  const paths = Array.isArray(pathspec) ? pathspec : pathspec ? [pathspec] : [];
+  // Guard: a changelog is never committed together with other files.
+  const problem = changelogMixProblem(paths.length > 0 ? paths : getStagedFiles());
+  if (problem) die(problem);
+  const args = paths.length > 0 ? ['commit', '-m', message, '--', ...paths] : ['commit', '-m', message];
   try {
     execFileSync('git', args, { stdio: 'inherit' });
   } catch {
-    die(`git commit failed${pathspec ? ` for ${pathspec}` : ''}.`);
+    die(`git commit failed${paths.length > 0 ? ` for ${paths.join(', ')}` : ''}.`);
   }
 }
 
