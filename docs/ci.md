@@ -255,4 +255,4 @@ running them on pull requests, not on every push.
 | `publish-npm.yml`  | release published         | stages the npm publish; a maintainer approves it                                                                         |
 | `next-release.yml` | CI succeeded on `develop` | opens a "Release: …" PR into `main`                                                                                      |
 
-See [Release process](../README.md#release-process) in the README for the full picture.
+See [Release process](development.md#release-process) in the development notes for the full picture.
