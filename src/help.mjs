@@ -465,7 +465,10 @@ export const TOPICS = {
     description:
       'Writes short, plain-language release-note bullets from the commits and diff since the last tag, ready to paste into the Play Store, App Store or a release page. In a terminal you get a guided flow: pick the range, pick the destination, review and edit the bullets, add languages, then print, copy or save.',
     options: [
-      ['--from <ref>', 'Base ref instead of the last tag reachable from the target.'],
+      [
+        '--from <ref>',
+        'Base ref instead of the last tag reachable from the target. If <ref> is a tag with nothing after it (tag on HEAD, or HEAD behind it after a squash/rebase merge), the notes cover that release instead: the previous tag up to <ref>.',
+      ],
       ['--branch <ref>', 'Target to compare (default HEAD).'],
       ['--max-chars <n>', 'Drop the least notable trailing bullets until the text fits.'],
       ['--store <preset>', 'Limit preset: play (500), app-store (4000) or github (none).'],
