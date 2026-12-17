@@ -1,6 +1,14 @@
 import fs from 'node:fs';
 import { loadConfig } from '../config.mjs';
-import { getBaseTag, getReleaseCommits, getReleaseNotesDiff, resolveCommit, truncateDiff } from '../git.mjs';
+import {
+  getBaseTag,
+  getLastTag,
+  getReleaseCommits,
+  getReleaseNotesDiff,
+  isTag,
+  resolveCommit,
+  truncateDiff,
+} from '../git.mjs';
 import { buildReleaseNotesPrompt, buildTranslationPrompt } from '../prompts.mjs';
 import { parseReleaseNotes, limitReleaseNotes, formatReleaseNotes } from '../parsing.mjs';
 import { callModel } from '../providers/index.mjs';
@@ -37,7 +45,7 @@ export async function prepareReleaseNotes({ interactive = false } = {}) {
   let branch = releaseNotesBranch;
   if (interactive && !from && !branch) ({ from, branch } = await pickReleaseRange());
 
-  const targetRef = branch || 'HEAD';
+  let targetRef = branch || 'HEAD';
   if (!resolveCommit(targetRef)) die(`--branch: "${targetRef}" is not a valid ref in this repo.`);
 
   let baseRef = from;
@@ -52,10 +60,23 @@ export async function prepareReleaseNotes({ interactive = false } = {}) {
     }
   }
 
-  const commits = getReleaseCommits(baseRef, targetRef);
-  const diff = truncateDiff(getReleaseNotesDiff(baseRef, targetRef), MAX_DIFF);
+  let commits = getReleaseCommits(baseRef, targetRef);
+  let diff = truncateDiff(getReleaseNotesDiff(baseRef, targetRef), MAX_DIFF);
   if (commits.length === 0 && !diff.trim()) {
-    die(`No changes between "${baseRef}" and "${targetRef}" — nothing to summarize.`);
+    // `--from <tag>` with nothing after it (tag on HEAD, or HEAD behind it after a
+    // squash/rebase merge): the user wants that release's notes, so use the
+    // window ending at the tag — previous tag..<tag> — instead of failing.
+    const previous = from && !branch && isTag(from) ? getLastTag(`${from}^`) : null;
+    if (previous) {
+      console.error(`Nothing after ${from}; using the release itself (${previous}..${from}).`);
+      baseRef = previous;
+      targetRef = from;
+      commits = getReleaseCommits(baseRef, targetRef);
+      diff = truncateDiff(getReleaseNotesDiff(baseRef, targetRef), MAX_DIFF);
+    }
+    if (commits.length === 0 && !diff.trim()) {
+      die(`No changes between "${baseRef}" and "${targetRef}" — nothing to summarize.`);
+    }
   }
 
   const commitsText = truncateDiff(

@@ -10,4 +10,16 @@ export const PROVIDER_OPTIONS = [
   { value: 'anthropic', label: 'Anthropic', hint: 'requires an API key' },
 ];
 
+/** Where to create an API key for each provider that needs one (shown by `commitsmith init`). */
+export const API_KEY_URLS = Object.freeze({
+  'ollama-cloud': 'https://ollama.com/settings/keys',
+  openai: 'https://platform.openai.com/api-keys',
+  groq: 'https://console.groq.com/keys',
+  openrouter: 'https://openrouter.ai/settings/keys',
+  gemini: 'https://aistudio.google.com/apikey',
+  mistral: 'https://console.mistral.ai/api-keys',
+  deepseek: 'https://platform.deepseek.com/api_keys',
+  anthropic: 'https://console.anthropic.com/settings/keys',
+});
+
 export const PROVIDER_LABELS = Object.fromEntries(PROVIDER_OPTIONS.map((o) => [o.value, o.label]));

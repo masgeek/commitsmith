@@ -590,3 +590,11 @@ test('pickers: remote duplicates are dropped, release versions are newer and ded
   );
   assert.equal(STANDUP_WINDOWS[0].value, ''); // the default window keeps the caller's own logic
 });
+
+test('every provider that needs an API key has a key-creation link', async () => {
+  const { PROVIDER_OPTIONS, API_KEY_URLS } = await import('../src/provider-options.mjs');
+  for (const { value } of PROVIDER_OPTIONS) {
+    if (value === 'ollama') continue;
+    assert.match(API_KEY_URLS[value] ?? '', /^https:\/\//, `${value} needs an API key link`);
+  }
+});

@@ -1,12 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import * as clack from '@clack/prompts';
-import { DEFAULT_HOSTS, DEFAULT_MODELS, readJsonObject } from '../config.mjs';
+import { DEFAULT_HOSTS, DEFAULT_MODELS, OPENAI_COMPATIBLE, readJsonObject } from '../config.mjs';
 import { setApiKeySecret, getApiKeySecret } from '../secrets.mjs';
 import { GLOBAL_CONFIG_DIR, GLOBAL_CONFIG_PATH } from '../global-config.mjs';
-import { PROVIDER_OPTIONS } from '../provider-options.mjs';
+import { PROVIDER_OPTIONS, API_KEY_URLS } from '../provider-options.mjs';
 import { cancelled, promptForModel } from '../wizard-ui.mjs';
 import { mergeConfigFile } from './init-github.mjs';
+
+const DEFAULT_MAX_TOKENS = 4096;
 
 /**
  * Interactive setup: asks for provider/model/host/preferences and writes
@@ -77,6 +79,7 @@ export async function runInitMode() {
     }
   }
   if (provider !== 'ollama' && !reusedKey) {
+    if (API_KEY_URLS[provider]) clack.log.info(`Get a ${provider} API key: ${API_KEY_URLS[provider]}`);
     apiKey = await clack.password({
       message: `API key for ${provider} (used to list models and show you how to set it — never written to disk)`,
       validate: (value) => (!value ? 'An API key is required for this provider.' : undefined),
@@ -98,6 +101,26 @@ export async function runInitMode() {
   });
   if (cancelled(breakingDetection)) return;
 
+  // Output cap: OpenRouter and similar hosts reserve the model's maximum when none is sent, which fails on a small balance.
+  let maxTokens = null;
+  if (OPENAI_COMPATIBLE.has(provider)) {
+    const current = Number.isInteger(existing.maxTokens) ? existing.maxTokens : DEFAULT_MAX_TOKENS;
+    const raw = await clack.text({
+      message: 'Max output tokens per request (caps cost; reasoning models need room, so keep it at 2000+)',
+      placeholder: String(DEFAULT_MAX_TOKENS),
+      defaultValue: String(current),
+      initialValue: String(current),
+      validate: (value) => {
+        const n = Number(String(value ?? '').trim() || current);
+        return Number.isInteger(n) && n >= 256 ? undefined : 'Enter a whole number of at least 256.';
+      },
+    });
+    if (cancelled(raw)) return;
+    const n = Number(String(raw).trim() || current);
+    // The default is not written unless a value was already saved, so a later default change still applies.
+    if (n !== DEFAULT_MAX_TOKENS || existing.maxTokens !== undefined) maxTokens = n;
+  }
+
   const fallbackRaw = await clack.text({
     message: 'Fallback models to retry with on failure (comma-separated, optional)',
     placeholder: 'leave blank for none',
@@ -112,6 +135,8 @@ export async function runInitMode() {
     host: host || DEFAULT_HOSTS[provider],
     breakingDetection,
   };
+
+  if (maxTokens !== null) config.maxTokens = maxTokens;
 
   const fallbackModels = fallbackRaw
     .split(',')

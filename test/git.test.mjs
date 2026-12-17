@@ -88,7 +88,7 @@ function makeRepo() {
   return { dir, git, commit };
 }
 
-test('release-notes git helpers: tags, commits and filtered diff', () => {
+test('release-notes git helpers: tags, commits and filtered diff', async () => {
   const { dir, git, commit } = makeRepo();
   const prevCwd = process.cwd();
   try {
@@ -121,6 +121,13 @@ test('release-notes git helpers: tags, commits and filtered diff', () => {
     git('tag', 'v2');
     assert.equal(getBaseTag('HEAD'), 'v1');
     assert.equal(getBaseTag('v1'), null);
+
+    // isTag: tags only, not branches/SHAs; getLastTag('<tag>^') finds the previous release
+    const { isTag } = await import('../src/git.mjs');
+    assert.equal(isTag('v2'), true);
+    assert.equal(isTag('nope'), false);
+    assert.equal(isTag('HEAD'), false);
+    assert.equal(getLastTag('v2^'), 'v1');
   } finally {
     process.chdir(prevCwd);
     rmSync(dir, { recursive: true, force: true });

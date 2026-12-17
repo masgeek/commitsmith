@@ -14,6 +14,11 @@ async function listOllamaModels(host, apiKey) {
   return (data.models ?? []).map((m) => m.name ?? m.model).filter(Boolean);
 }
 
+/** Gemini's OpenAI-compatible /models returns ids as "models/gemini-..."; chat requests use the bare name. */
+export function bareModelId(id) {
+  return String(id).replace(/^models\//, '');
+}
+
 async function listOpenAiModels(host, apiKey) {
   const res = await fetch(`${host}/models`, {
     headers: { Authorization: `Bearer ${apiKey}` },
@@ -24,6 +29,7 @@ async function listOpenAiModels(host, apiKey) {
   return (data.data ?? [])
     .map((m) => m.id)
     .filter(Boolean)
+    .map(bareModelId)
     .sort();
 }
 
