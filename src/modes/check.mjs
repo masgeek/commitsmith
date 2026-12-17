@@ -59,12 +59,15 @@ async function classify(diff, label) {
   // The model always sees the FULL diff (every change still counts for type and message). Files filtered by
   // breakingInclude / breakingExclude only stop counting towards "breaking": the prompt says so, and when
   // nothing analyzable changed the commit can't be expected to be breaking.
-  const { BREAKING_FILES } = await loadConfig();
+  const { BREAKING_FILES, BREAKING_CONTEXT } = await loadConfig();
   const { diff: filtered, excluded } = filterDiffByFiles(diff, BREAKING_FILES);
   const onlyExcluded = excluded.length > 0 && !filtered.trim();
   let raw;
   try {
-    raw = await callModel(buildPrompt(diff, '', await getEffectiveRules()), label);
+    raw = await callModel(
+      buildPrompt(diff, '', await getEffectiveRules(), { breakingContext: BREAKING_CONTEXT }),
+      label
+    );
   } catch (err) {
     die(err.message);
   }

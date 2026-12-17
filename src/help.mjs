@@ -182,6 +182,7 @@ export const TOPICS = {
       'Guided setup that detects folders and file types from your repo: commitsmith init breaking.',
       'Exit codes: 0 none found · 1 breaking changes found · 2 part of the answer could not be parsed.',
       'Filters also apply to the breaking pass on generated commit messages and to --check. Persist them as config keys breakingInclude / breakingExclude (arrays) or COMMITSMITH_BREAKING_INCLUDE / _EXCLUDE (comma lists). Include runs first, then exclude. ".ext" = extension, "*.md" = name anywhere, "docs/" = folder, "**" crosses folders.',
+      'Too many false alarms? Set breakingContext (or COMMITSMITH_BREAKING_CONTEXT) to a sentence saying what is public, e.g. "a CLI: only flags, config keys and output formats are public; src/ exports are internal". The review also has to quote a line the diff removed or changed; findings without one are dropped.',
     ],
     examples: [
       ['commitsmith --breaking --breaking-include .mjs,.ts', 'only look at JS/TS sources'],
@@ -532,7 +533,7 @@ export const TOPICS = {
     summary: 'choose which files breaking-change detection checks',
     usage: ['commitsmith init breaking'],
     description:
-      'Scans this repository, shows the code/contract file types and the test, docs and build folders it found, and lets you pick which extensions to analyze and which paths to skip. Saves breakingInclude / breakingExclude to the project .commitsmithrc.json or your global config. Skipped files still shape the commit message; they just cannot make it breaking.',
+      'Scans this repository, shows the code/contract file types and the test, docs and build folders it found, and lets you pick which extensions to analyze and which paths to skip, then asks what is public in the project (suggesting a sentence from package.json: CLI or library) so internal refactors are not flagged. Saves breakingInclude / breakingExclude / breakingContext to the project .commitsmithrc.json or your global config. Skipped files still shape the commit message; they just cannot make it breaking.',
     options: [],
     examples: [['commitsmith init breaking', 'then: commitsmith --breaking']],
     notes: [
@@ -698,6 +699,10 @@ export const TOPICS = {
       ],
       ['COMMITSMITH_MODEL / _HOST / _API_KEY', 'model, API host and key (keychain is used when no key is set)'],
       ['COMMITSMITH_MAX_DIFF / _TIMEOUT_MS', 'characters of diff sent (6000) and request timeout (60000)'],
+      [
+        'COMMITSMITH_MAX_TOKENS',
+        'output-token cap for OpenAI-compatible providers (4096); lowers the credit OpenRouter reserves per request. `init` asks for it',
+      ],
       ['COMMITSMITH_GROUP_MAX_DIFF_PER_FILE', 'per-file diff budget in --group (1200)'],
       ['COMMITSMITH_FALLBACK_MODELS', 'comma-separated models to retry with'],
       ['COMMITSMITH_SECRET_GUARD', 'redact (default) | block | off'],

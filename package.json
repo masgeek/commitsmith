@@ -54,6 +54,7 @@
     "format:check": "prettier --check .",
     "format:staged": "node scripts/format-staged.mjs",
     "test:syntax": "node scripts/check-syntax.mjs",
+    "try:breaking": "node scripts/breaking-fixture.mjs",
     "test:unit": "node --test \"test/**/*.test.mjs\"",
     "test": "node scripts/check-syntax.mjs && node --test \"test/**/*.test.mjs\"",
     "prepublishOnly": "pnpm test"

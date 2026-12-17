@@ -64,13 +64,14 @@ async function collectInput({ flag, rangeDiff, MAX_DIFF }) {
 }
 
 async function analyze(diff, label) {
+  const { BREAKING_CONTEXT } = await loadConfig();
   let raw;
   try {
-    raw = await callModel(buildBreakingPrompt(diff), label);
+    raw = await callModel(buildBreakingPrompt(diff, { context: BREAKING_CONTEXT }), label);
   } catch (err) {
     die(err.message);
   }
-  return parseBreakingResult(raw);
+  return parseBreakingResult(raw, diff);
 }
 
 /**

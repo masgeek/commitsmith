@@ -105,7 +105,7 @@ export async function addBreakingFooterIfNeeded(message, diff, label) {
 
   // Only the files allowed by breakingInclude / breakingExclude are reviewed (default: everything except .github/**).
   // `diff` must be the FULL diff: filtering after truncation could mistake a cut-off diff for an excluded-only one.
-  const { BREAKING_FILES, MAX_DIFF } = await loadConfig();
+  const { BREAKING_FILES, BREAKING_CONTEXT, MAX_DIFF } = await loadConfig();
   const { diff: reviewDiff, excluded } = filterDiffByFiles(diff, BREAKING_FILES);
   if (excluded.length > 0 && !reviewDiff.trim()) {
     // Nothing analyzable changed, so the first pass's breaking verdict (💥 / "!" / footer) can't stand either.
@@ -118,11 +118,13 @@ export async function addBreakingFooterIfNeeded(message, diff, label) {
 
   let review;
   try {
+    const shown = truncateDiff(reviewDiff, MAX_DIFF);
     review = parseBreakingResult(
       await callModel(
-        buildBreakingPrompt(truncateDiff(reviewDiff, MAX_DIFF)),
+        buildBreakingPrompt(shown, { context: BREAKING_CONTEXT }),
         `breaking-change review: ${label}`.slice(0, 70)
-      )
+      ),
+      shown
     );
   } catch (err) {
     console.warn(`Skipping the breaking-change review (${err.message}).`);
@@ -140,7 +142,7 @@ export async function addBreakingFooterIfNeeded(message, diff, label) {
 }
 
 export async function generateMessageForDiffText(diffText, label, feedback = '') {
-  const { MAX_DIFF } = await loadConfig();
+  const { MAX_DIFF, BREAKING_CONTEXT } = await loadConfig();
   const rules = await getEffectiveRules({
     files: splitFileDiffs(diffText).map(extractPathFromFileDiff).filter(Boolean),
   });
@@ -149,7 +151,10 @@ export async function generateMessageForDiffText(diffText, label, feedback = '')
 
   let raw;
   try {
-    raw = await callModel(buildPrompt(diff, feedback, rules), `commit message for ${label}`);
+    raw = await callModel(
+      buildPrompt(diff, feedback, rules, { breakingContext: BREAKING_CONTEXT }),
+      `commit message for ${label}`
+    );
   } catch (err) {
     die(err.message);
   }

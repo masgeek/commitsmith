@@ -5,7 +5,14 @@ function feedbackLines(feedback) {
   return feedback ? ['', `Additional instruction from the user (follow it): ${feedback}`] : [];
 }
 
-export function buildPrompt(diff, feedback = '', rules = null) {
+/** Prompt fragment stating what this project's public interface is (config `breakingContext`). */
+function breakingContextLines(context) {
+  return context
+    ? [`- This project's public interface (everything else is internal and NEVER breaking): ${context}`]
+    : [];
+}
+
+export function buildPrompt(diff, feedback = '', rules = null, { breakingContext = '' } = {}) {
   return [
     'You classify a git diff and produce a commit message. Respond with ONLY a JSON object, nothing else — no markdown fences, no commentary.',
     '',
@@ -26,6 +33,7 @@ export function buildPrompt(diff, feedback = '', rules = null) {
     '- Each entry in "changes" is a short, concrete bullet point (not a restatement of "subject") — e.g. "extracted validation into validateInput()", "added null check for legacy records".',
     '- "changes" entries must be PLAIN descriptions only — never write literal text like "[BREAKING CHANGE: ...]" inside a "changes" string. That annotation is added separately by the caller from "breakingReason"; your job is only to point at the right bullet via "breakingChangeIndex" and explain the reason in "breakingReason".',
     '- Be conservative with "breaking": true — routine refactors, added optional parameters, new files, and internal-only changes are NOT breaking.',
+    ...breakingContextLines(breakingContext),
     ...ruleLines(rules),
     ...feedbackLines(feedback),
     '',
@@ -145,7 +153,7 @@ export function buildReviewPrompt(diff) {
 }
 
 /** Focused breaking-change review of a diff (no commit message) — used by `--breaking`. */
-export function buildBreakingPrompt(diff) {
+export function buildBreakingPrompt(diff, { context = '' } = {}) {
   return [
     'You review a git diff ONLY for breaking changes. Respond with ONLY a JSON object, nothing else — no markdown fences, no commentary.',
     '',
@@ -153,14 +161,16 @@ export function buildBreakingPrompt(diff) {
     '{',
     '  "breaking": true or false,',
     '  "findings": [',
-    '    { "file": "path of the changed file", "what": "what changed, e.g. config key maxDiff renamed to maxDiffChars", "impact": "what breaks for existing users/callers, e.g. existing .commitsmithrc files stop applying maxDiff" }',
+    '    { "file": "path of the changed file", "what": "what changed, e.g. config key maxDiff renamed to maxDiffChars", "impact": "what breaks for existing users/callers, e.g. existing .commitsmithrc files stop applying maxDiff", "evidence": "ONE removed or changed line copied exactly from the diff (a line that starts with -), without the leading -" }',
     '  ]',
     '}',
     '',
     'Rules:',
-    '- "breaking" is true only if an existing public interface is removed, renamed, or changed incompatibly: exported functions/classes and their signatures, routes/endpoints, CLI commands and flags, environment variables, config keys, file formats, database schemas, or default behavior that existing callers rely on.',
-    '- NOT breaking: new optional parameters/flags/options, new files, internal refactors, bug fixes that keep the interface, docs, tests, formatting.',
-    '- "findings" lists each breaking change (one entry per change); it is empty when "breaking" is false.',
+    '- "breaking" is true only if an existing public interface is removed, renamed, or changed incompatibly: exported functions/classes and their signatures (only when the project is a library that others import), routes/endpoints, CLI commands and flags, environment variables, config keys, file formats, database schemas, or default behavior that existing callers rely on.',
+    '- NOT breaking: new optional parameters/flags/options, new files, internal refactors, moved or renamed internal functions, bug fixes that keep the interface, docs, tests, formatting.',
+    ...breakingContextLines(context),
+    '- Most diffs are NOT breaking. Answer false unless you can point at a specific removed or changed line that existing users would notice.',
+    '- "findings" lists each breaking change (one entry per change); it is empty when "breaking" is false. Every finding MUST carry "evidence"; a finding without a real removed line from the diff is discarded.',
     '- Keep "what" and "impact" short and concrete. Output ONLY the JSON object.',
     '',
     'Diff:',
