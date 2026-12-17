@@ -80,22 +80,57 @@ export function formatCommitMessage(parsed, breakingDetectionEnabled = true, rul
  * no JSON. A breaking verdict with no findings still yields one generic
  * finding, so a "breaking" result is never silent.
  */
-export function parseBreakingResult(raw) {
+/** Whitespace-normalized text of every removed ('-') line in a unified diff, joined by newlines. */
+function removedLinesOf(diff) {
+  return diff
+    .split('\n')
+    .filter((l) => l.startsWith('-') && !l.startsWith('---'))
+    .map((l) => l.slice(1).replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+    .join('\n');
+}
+
+/**
+ * Parses a breaking-change review. When `diff` is given, a finding only counts if its "evidence" is a line the
+ * diff really removed or changed: models flag "breaking" on refactors and additions with nothing to point at, and
+ * those claims are dropped (no surviving finding = not breaking). Without `diff` the model is taken at its word.
+ */
+export function parseBreakingResult(raw, diff = null) {
   const parsed = parseModelJson(raw);
   if (!parsed) return null;
   const breaking = parsed.breaking === true;
   if (!breaking) return { breaking: false, findings: [] };
 
-  const findings = (Array.isArray(parsed.findings) ? parsed.findings : [])
+  let findings = (Array.isArray(parsed.findings) ? parsed.findings : [])
     .filter((f) => f && typeof f === 'object')
     .map((f) => ({
       file: String(f.file ?? '').trim(),
       what: String(f.what ?? '').trim(),
       impact: String(f.impact ?? '').trim(),
+      evidence: String(f.evidence ?? '')
+        .replace(/^-\s?/, '')
+        .replace(/\s+/g, ' ')
+        .trim(),
     }))
     .filter((f) => f.what);
+  if (diff !== null) {
+    const removed = removedLinesOf(diff);
+    // A single-file diff can only break that file: a finding that names another file is the model echoing text
+    // it saw in the diff (a prompt example, a test fixture) and pinning it on the wrong place.
+    const paths = new Set([...diff.matchAll(/^diff --git a\/(.+?) b\/(.+)$/gm)].map((m) => m[2]));
+    const only = paths.size === 1 ? [...paths][0] : null;
+    findings = findings.filter(
+      (f) => f.evidence.length >= 3 && removed.includes(f.evidence) && (!only || !f.file || f.file === only)
+    );
+    return findings.length > 0 ? { breaking: true, findings } : { breaking: false, findings: [] };
+  }
   if (findings.length === 0) {
-    findings.push({ file: '', what: String(parsed.reason ?? '').trim() || 'unspecified breaking change', impact: '' });
+    findings.push({
+      file: '',
+      what: String(parsed.reason ?? '').trim() || 'unspecified breaking change',
+      impact: '',
+      evidence: '',
+    });
   }
   return { breaking: true, findings };
 }

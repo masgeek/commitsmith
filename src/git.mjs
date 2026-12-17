@@ -219,6 +219,17 @@ export function resolveCommit(ref) {
   }
 }
 
+/** True when `ref` names an existing tag. */
+export function isTag(ref) {
+  if (!ref || ref.startsWith('-')) return false;
+  try {
+    execFileSync('git', ['rev-parse', '--verify', '--quiet', `refs/tags/${ref}`], GIT_QUIET);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Most recent tags first (by creation date), for the interactive range picker. */
 export function listTags(limit = 15) {
   try {

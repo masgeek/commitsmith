@@ -296,13 +296,55 @@ test('parseBreakingResult: breaking verdict with findings, non-breaking, and no 
   });
   assert.deepEqual(parseBreakingResult(raw), {
     breaking: true,
-    findings: [{ file: 'src/config.mjs', what: 'maxDiff renamed', impact: 'old configs ignored' }],
+    findings: [{ file: 'src/config.mjs', what: 'maxDiff renamed', impact: 'old configs ignored', evidence: '' }],
   });
   assert.deepEqual(parseBreakingResult('{"breaking":false,"findings":[{"what":"x"}]}'), {
     breaking: false,
     findings: [],
   });
   assert.equal(parseBreakingResult('no json here'), null);
+});
+
+test('parseBreakingResult with a diff keeps only findings whose evidence is a removed line', () => {
+  const diff = [
+    '--- a/x.mjs',
+    '+++ b/x.mjs',
+    '@@',
+    '-export const maxDiff = 1;',
+    '+export const maxDiffChars = 1;',
+  ].join('\n');
+  const real = { file: 'x.mjs', what: 'renamed', impact: 'old key ignored', evidence: '-export const maxDiff = 1;' };
+  const made = { file: 'x.mjs', what: 'signature changed', impact: 'x', evidence: 'function gone()' };
+  const added = { file: 'x.mjs', what: 'new export', impact: 'x', evidence: 'export const maxDiffChars = 1;' };
+  const r = parseBreakingResult(JSON.stringify({ breaking: true, findings: [made, real, added] }), diff);
+  assert.equal(r.breaking, true);
+  assert.deepEqual(
+    r.findings.map((f) => f.what),
+    ['renamed']
+  );
+  // a single-file diff cannot break another file: a finding naming a different file is dropped
+  const oneFile = `diff --git a/x.mjs b/x.mjs\n${diff}`;
+  const misplaced = { ...real, file: 'src/config.mjs' };
+  assert.equal(parseBreakingResult(JSON.stringify({ breaking: true, findings: [misplaced] }), oneFile).breaking, false);
+  assert.equal(parseBreakingResult(JSON.stringify({ breaking: true, findings: [real] }), oneFile).breaking, true);
+  // nothing verifiable (or no evidence at all) → not breaking
+  assert.deepEqual(parseBreakingResult(JSON.stringify({ breaking: true, findings: [made, added] }), diff), {
+    breaking: false,
+    findings: [],
+  });
+  assert.equal(parseBreakingResult('{"breaking":true,"findings":[]}', diff).breaking, false);
+});
+
+test('buildBreakingPrompt / buildPrompt carry the project context only when given', async () => {
+  const { buildPrompt } = await import('../src/prompts.mjs');
+  assert.doesNotMatch(buildBreakingPrompt('D'), /public interface \(/);
+  assert.match(buildBreakingPrompt('D', { context: 'a CLI: only flags are public' }), /only flags are public/);
+  assert.match(buildBreakingPrompt('D'), /evidence/);
+  assert.match(
+    buildPrompt('D', '', null, { breakingContext: 'a CLI: only flags are public' }),
+    /only flags are public/
+  );
+  assert.doesNotMatch(buildPrompt('D'), /public interface \(/);
 });
 
 test('parseBreakingResult: a breaking verdict is never silent even without findings', () => {
@@ -355,4 +397,25 @@ test('findCommitIssues: flags a breaking marker the model disagrees with, and ty
   assert.equal(mismatch.length, 1);
   assert.match(mismatch[0], /"fix".*"feat"/);
   assert.deepEqual(findCommitIssues('🐛 fix: x', { breaking: false, type: 'fix' }), []);
+});
+
+test('suggestBreakingContext: a bin means CLI, entry points mean library, otherwise nothing', async () => {
+  const { suggestBreakingContext } = await import('../src/modes/init-breaking.mjs');
+  assert.match(suggestBreakingContext({ bin: { x: 'x.mjs' }, main: 'x.mjs' }), /^A CLI/);
+  assert.match(suggestBreakingContext({ exports: './index.js' }), /^A library/);
+  assert.equal(suggestBreakingContext({ name: 'x' }), null);
+  assert.equal(suggestBreakingContext(null), null);
+});
+
+test('outputCap: api.openai.com wants max_completion_tokens, other compatible hosts max_tokens', async () => {
+  const { outputCap } = await import('../src/providers/openai.mjs');
+  assert.deepEqual(outputCap('openai', 4096), { max_completion_tokens: 4096 });
+  assert.deepEqual(outputCap('openrouter', 4096), { max_tokens: 4096 });
+  assert.deepEqual(outputCap('groq', 2000), { max_tokens: 2000 });
+});
+
+test('bareModelId strips the "models/" prefix Gemini adds to listed ids', async () => {
+  const { bareModelId } = await import('../src/providers/list-models.mjs');
+  assert.equal(bareModelId('models/gemini-2.5-flash'), 'gemini-2.5-flash');
+  assert.equal(bareModelId('gpt-4o-mini'), 'gpt-4o-mini');
 });

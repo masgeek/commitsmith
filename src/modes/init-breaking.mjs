@@ -25,6 +25,30 @@ function trackedFiles() {
 }
 
 /**
+ * A starting-point `breakingContext` sentence from package.json: a `bin` means a CLI (only flags, config and output
+ * are public), entry points (`main` / `exports` / `module` / `types`) mean a library. Null when it can't tell.
+ */
+export function suggestBreakingContext(pkg) {
+  if (!pkg || typeof pkg !== 'object') return null;
+  if (pkg.bin) {
+    return 'A CLI, not a library: only CLI flags and commands, config keys, environment variables and output formats are public. Exports and function signatures inside the source are internal.';
+  }
+  if (pkg.exports || pkg.main || pkg.module || pkg.types || pkg.typings) {
+    return 'A library: only what the package entry points export (functions, classes, types and their signatures) is public. Everything else in the source is internal.';
+  }
+  return null;
+}
+
+function readPackageJson() {
+  try {
+    const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
+    return JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Guided setup for which files breaking-change detection looks at. It scans
  * this repository's files, shows the code/contract extensions and the
  * test/docs/build folders it found, and saves `breakingInclude` /
@@ -117,6 +141,30 @@ export async function runInitBreakingMode() {
     ]),
   ];
 
+  // What counts as "public" steers the model: without it, a CLI's internal refactors read as breaking.
+  const suggested = suggestBreakingContext(readPackageJson());
+  const ctxMode = await clack.select({
+    message: 'What is the public interface of this project? (stops internal refactors being flagged as breaking)',
+    options: [
+      ...(suggested ? [{ value: 'suggested', label: 'Use the suggestion', hint: suggested.slice(0, 60) + '…' }] : []),
+      { value: 'own', label: 'Write my own' },
+      { value: 'skip', label: 'Leave it unset', hint: 'keeps any existing value' },
+    ],
+    initialValue: suggested ? 'suggested' : 'skip',
+  });
+  if (cancelled(ctxMode)) return;
+  let breakingContext = '';
+  if (ctxMode === 'suggested') breakingContext = suggested;
+  if (ctxMode === 'own') {
+    const text = await clack.text({
+      message: 'One or two sentences: what is public here, and what is internal?',
+      placeholder: 'e.g. A REST API: only routes and response shapes are public; the services layer is internal.',
+      initialValue: suggested ?? '',
+    });
+    if (cancelled(text)) return;
+    breakingContext = String(text ?? '').trim();
+  }
+
   const scope = await clack.select({
     message: 'Where should this be saved?',
     options: [
@@ -132,7 +180,7 @@ export async function runInitBreakingMode() {
   if (cancelled(scope)) return;
 
   const target = scope === 'global' ? GLOBAL_CONFIG_PATH : path.join(process.cwd(), '.commitsmithrc.json');
-  const patch = { breakingInclude: include, breakingExclude: exclude };
+  const patch = { breakingInclude: include, breakingExclude: exclude, ...(breakingContext ? { breakingContext } : {}) };
   clack.note(JSON.stringify(patch, null, 2), `Will write to ${path.relative(process.cwd(), target) || target}`);
   const ok = await clack.confirm({ message: 'Save?', initialValue: true });
   if (cancelled(ok)) return;

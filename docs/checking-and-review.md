@@ -178,8 +178,9 @@ the `BREAKING CHANGE:` footer. That costs one extra model call per message;
 
 Run `commitsmith init breaking` for a guided setup: it scans the repository,
 lists the code/contract file types and the test/docs/build folders it finds,
-lets you pick what to analyze and skip, and saves `breakingInclude` /
-`breakingExclude` to the project's `.commitsmithrc.json` (or your global config).
+lets you pick what to analyze and skip, asks what the project's public interface is
+(suggesting a `breakingContext` from `package.json`), and saves `breakingInclude` /
+`breakingExclude` / `breakingContext` to the project's `.commitsmithrc.json` (or your global config).
 Or set them by hand:
 
 By default every changed file is analyzed except `.github/**` (workflows can't
@@ -196,6 +197,19 @@ commitsmith --breaking --breaking-include .mjs,.ts --breaking-exclude "**/*.test
 ```json
 { "breakingInclude": [".mjs", ".ts", "src/**"], "breakingExclude": [".github/**", "test/**", "*.md"] }
 ```
+
+### Cutting false alarms
+
+Small models tend to call refactors "breaking". Two things keep that in check:
+
+- **`breakingContext`** (or `COMMITSMITH_BREAKING_CONTEXT`; `commitsmith init breaking` asks for it): one or two sentences saying what is
+  public in this project. Everything else is treated as internal and never breaking. For a CLI:
+  `{ "breakingContext": "A CLI: only flags, config keys, env vars and output formats are public; exports under src/ are internal." }`
+- **Evidence check:** the review must quote a line the diff removed or changed for each finding. A
+  finding that quotes nothing real is dropped, and a review with no surviving finding is not
+  breaking. (Applies to `--breaking` and the pass on generated messages.)
+
+A stronger model helps too; the checks above work with any model.
 
 Patterns: `.ext` = extension, `*.md` = file name anywhere, `docs/` = folder,
 `**` crosses folders. Flags (repeatable or comma-separated) override
