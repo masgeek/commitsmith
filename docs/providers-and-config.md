@@ -7,17 +7,17 @@ Choosing a model provider, `commitsmith init`, and every config option. Back to 
 Set via `COMMITSMITH_PROVIDER` (env var or `provider` in a config file — see
 [Configuration](#configuration)). Default: `ollama`.
 
-| Provider                                   | `COMMITSMITH_PROVIDER` | API key required            | Default host                                              |
-| ------------------------------------------ | ---------------------- | --------------------------- | --------------------------------------------------------- |
-| Local Ollama                               | `ollama`               | no                          | `http://localhost:11434`                                  |
-| Ollama Cloud                               | `ollama-cloud`         | yes (`COMMITSMITH_API_KEY`) | `https://ollama.com`                                      |
-| OpenAI (or any OpenAI-compatible endpoint) | `openai`               | yes                         | `https://api.openai.com/v1`                               |
-| Anthropic                                  | `anthropic`            | yes                         | `https://api.anthropic.com`                               |
-| Groq                                       | `groq`                 | yes                         | `https://api.groq.com/openai/v1`                          |
-| OpenRouter                                 | `openrouter`           | yes                         | `https://openrouter.ai/api/v1`                            |
-| Google Gemini                              | `gemini`               | yes                         | `https://generativelanguage.googleapis.com/v1beta/openai` |
-| Mistral                                    | `mistral`              | yes                         | `https://api.mistral.ai/v1`                               |
-| DeepSeek                                   | `deepseek`             | yes                         | `https://api.deepseek.com`                                |
+| Provider                                   | `COMMITSMITH_PROVIDER` | API key required                                                | Default host                                              |
+| ------------------------------------------ | ---------------------- | --------------------------------------------------------------- | --------------------------------------------------------- |
+| Local Ollama                               | `ollama`               | no                                                              | `http://localhost:11434`                                  |
+| Ollama Cloud                               | `ollama-cloud`         | [yes](https://ollama.com/settings/keys) (`COMMITSMITH_API_KEY`) | `https://ollama.com`                                      |
+| OpenAI (or any OpenAI-compatible endpoint) | `openai`               | [yes](https://platform.openai.com/api-keys)                     | `https://api.openai.com/v1`                               |
+| Anthropic                                  | `anthropic`            | [yes](https://console.anthropic.com/settings/keys)              | `https://api.anthropic.com`                               |
+| Groq                                       | `groq`                 | [yes](https://console.groq.com/keys)                            | `https://api.groq.com/openai/v1`                          |
+| OpenRouter                                 | `openrouter`           | [yes](https://openrouter.ai/settings/keys)                      | `https://openrouter.ai/api/v1`                            |
+| Google Gemini                              | `gemini`               | [yes](https://aistudio.google.com/apikey)                       | `https://generativelanguage.googleapis.com/v1beta/openai` |
+| Mistral                                    | `mistral`              | [yes](https://console.mistral.ai/api-keys)                      | `https://api.mistral.ai/v1`                               |
+| DeepSeek                                   | `deepseek`             | [yes](https://platform.deepseek.com/api_keys)                   | `https://api.deepseek.com`                                |
 
 ```bash
 # Local Ollama (default) — nothing to set
@@ -37,7 +37,7 @@ COMMITSMITH_PROVIDER=groq COMMITSMITH_API_KEY=gsk_... commitsmith
 
 # OpenRouter (model ids like openai/gpt-4o-mini), Gemini, Mistral, DeepSeek — same shape:
 COMMITSMITH_PROVIDER=openrouter COMMITSMITH_API_KEY=sk-or-... COMMITSMITH_MODEL=anthropic/claude-3.5-haiku commitsmith
-COMMITSMITH_PROVIDER=gemini COMMITSMITH_API_KEY=... commitsmith      # gemini-2.0-flash
+COMMITSMITH_PROVIDER=gemini COMMITSMITH_API_KEY=... commitsmith      # gemini-2.5-flash
 COMMITSMITH_PROVIDER=mistral COMMITSMITH_API_KEY=... commitsmith     # mistral-small-latest
 COMMITSMITH_PROVIDER=deepseek COMMITSMITH_API_KEY=... commitsmith    # deepseek-chat
 
@@ -82,17 +82,18 @@ saved API key it can reuse). Re-running it updates only those provider settings 
 other key (commit rules, GitHub App, breaking filters, ...); it asks before touching an existing
 file and never replaces one that is not valid JSON.
 
-| Variable                              | Default                          | Description                                                                                                                                          |
-| ------------------------------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `COMMITSMITH_PROVIDER`                | `ollama`                         | `ollama` \| `ollama-cloud` \| `openai` \| `anthropic` \| `groq` \| `openrouter` \| `gemini` \| `mistral` \| `deepseek` — see [Providers](#providers) |
-| `COMMITSMITH_API_KEY`                 | _(none)_                         | required for every provider except local `ollama`                                                                                                    |
-| `COMMITSMITH_MODEL`                   | provider-dependent               | model to use (see [Providers](#providers) for each provider's default)                                                                               |
-| `COMMITSMITH_HOST`                    | provider's standard API base URL | override to point `openai` at a compatible endpoint, or any provider at a proxy                                                                      |
-| `COMMITSMITH_MAX_DIFF`                | `6000`                           | Max characters of diff sent per request (larger diffs are truncated)                                                                                 |
-| `COMMITSMITH_TIMEOUT_MS`              | `60000`                          | Per-request inactivity timeout, in milliseconds (resets on every streamed chunk)                                                                     |
-| `COMMITSMITH_GROUP_MAX_DIFF_PER_FILE` | `1200`                           | Max characters of _each file's_ diff sent during `--split`/`--group` relatedness detection (all staged files are sent together in one request)       |
-| `COMMITSMITH_RELEASE_NOTES_CONTEXT`   | _(none)_                         | short product description injected into the `--release-notes` prompt (config key `releaseNotesContext`)                                              |
-| `COMMITSMITH_FALLBACK_MODELS`         | _(none)_                         | comma-separated models to try, in order, on the same provider, if the primary model fails or times out                                               |
+| Variable                              | Default                          | Description                                                                                                                                                                                                                                                                                   |
+| ------------------------------------- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `COMMITSMITH_PROVIDER`                | `ollama`                         | `ollama` \| `ollama-cloud` \| `openai` \| `anthropic` \| `groq` \| `openrouter` \| `gemini` \| `mistral` \| `deepseek` — see [Providers](#providers)                                                                                                                                          |
+| `COMMITSMITH_API_KEY`                 | _(none)_                         | required for every provider except local `ollama`                                                                                                                                                                                                                                             |
+| `COMMITSMITH_MODEL`                   | provider-dependent               | model to use (see [Providers](#providers) for each provider's default)                                                                                                                                                                                                                        |
+| `COMMITSMITH_HOST`                    | provider's standard API base URL | override to point `openai` at a compatible endpoint, or any provider at a proxy                                                                                                                                                                                                               |
+| `COMMITSMITH_MAX_DIFF`                | `6000`                           | Max characters of diff sent per request (larger diffs are truncated)                                                                                                                                                                                                                          |
+| `COMMITSMITH_MAX_TOKENS`              | `4096`                           | Output-token cap sent to OpenAI-compatible providers (config key `maxTokens`; `commitsmith init` asks for it). Without a cap, OpenRouter reserves the model's maximum per request and fails on a small credit balance. Reasoning models spend part of it thinking, so keep it at 2000 or more |
+| `COMMITSMITH_TIMEOUT_MS`              | `60000`                          | Per-request inactivity timeout, in milliseconds (resets on every streamed chunk)                                                                                                                                                                                                              |
+| `COMMITSMITH_GROUP_MAX_DIFF_PER_FILE` | `1200`                           | Max characters of _each file's_ diff sent during `--split`/`--group` relatedness detection (all staged files are sent together in one request)                                                                                                                                                |
+| `COMMITSMITH_RELEASE_NOTES_CONTEXT`   | _(none)_                         | short product description injected into the `--release-notes` prompt (config key `releaseNotesContext`)                                                                                                                                                                                       |
+| `COMMITSMITH_FALLBACK_MODELS`         | _(none)_                         | comma-separated models to try, in order, on the same provider, if the primary model fails or times out                                                                                                                                                                                        |
 
 ### Config file
 
@@ -118,11 +119,13 @@ only" or "Your user profile (global)".
     "model": "qwen2.5-coder:7b",
     "maxDiff": 6000,
     "timeoutMs": 60000,
+    "maxTokens": 4096,
     "groupMaxDiffPerFile": 1200,
     "fallbackModels": ["qwen2.5-coder:1.5b"],
     "breakingDetection": true,
     "breakingInclude": [],
     "breakingExclude": [".github/**"],
+    "breakingContext": "",
     "styleExamples": 8,
     "inferScope": true,
     "diffWarnings": true
