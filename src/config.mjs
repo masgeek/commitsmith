@@ -47,7 +47,7 @@ export const DEFAULT_MODELS = {
   anthropic: 'claude-haiku-5-5',
   groq: 'llama-3.3-70b-versatile',
   openrouter: 'openai/gpt-4o-mini',
-  gemini: 'gemini-2.0-flash',
+  gemini: 'gemini-2.5-flash',
   mistral: 'mistral-small-latest',
   deepseek: 'deepseek-chat',
 };
@@ -93,6 +93,11 @@ export async function loadConfig() {
   const MODEL = process.env.COMMITSMITH_MODEL || fileConfig.model || DEFAULT_MODELS[PROVIDER];
   const HOST = process.env.COMMITSMITH_HOST || fileConfig.host || DEFAULT_HOSTS[PROVIDER];
   const MAX_DIFF = Number(process.env.COMMITSMITH_MAX_DIFF || fileConfig.maxDiff || 6000);
+  // Output cap for OpenAI-compatible providers. Without one, OpenRouter and others reserve the model's maximum
+  // (e.g. 65536 tokens) per request, which fails on a small credit balance. Replies here are small JSON objects, but
+  // reasoning models spend part of the cap thinking, so the default leaves room.
+  const maxTokensNum = Number(process.env.COMMITSMITH_MAX_TOKENS || fileConfig.maxTokens);
+  const MAX_TOKENS = Number.isInteger(maxTokensNum) && maxTokensNum >= 256 ? maxTokensNum : 4096;
   const TIMEOUT_MS = Number(process.env.COMMITSMITH_TIMEOUT_MS || fileConfig.timeoutMs || 60000);
   const GROUP_MAX_DIFF_PER_FILE = Number(
     process.env.COMMITSMITH_GROUP_MAX_DIFF_PER_FILE || fileConfig.groupMaxDiffPerFile || 1200
@@ -144,6 +149,10 @@ export async function loadConfig() {
     ]),
   };
 
+  // One or two sentences saying what this project's public interface is (e.g. "a CLI: only flags, config keys and
+  // output formats are public; exports under src/ are internal"). Steers every breaking-change judgment.
+  const BREAKING_CONTEXT = String(process.env.COMMITSMITH_BREAKING_CONTEXT || pick('breakingContext') || '').trim();
+
   const GITHUB_BOT = {
     asDefault: false,
     token: process.env.COMMITSMITH_GH_TOKEN || '',
@@ -167,9 +176,11 @@ export async function loadConfig() {
     HOST,
     MAX_DIFF,
     TIMEOUT_MS,
+    MAX_TOKENS,
     GROUP_MAX_DIFF_PER_FILE,
     FALLBACK_MODELS,
     RELEASE_NOTES_CONTEXT,
+    BREAKING_CONTEXT,
     GITHUB_BOT,
     SECRET_GUARD,
     RULES,
