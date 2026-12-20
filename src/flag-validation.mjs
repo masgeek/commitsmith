@@ -142,6 +142,7 @@ const FLAG_MODES = {
   '--create': ['pr'],
   '--as-bot': ['pr', 'release', 'release-tags', 'bump'],
   '--base': ['pr'],
+  '--no-link-issues': ['pr'],
   '--all': ['changelog', 'reword', 'release-tags'],
   '--all-branches': ['standup'],
   '--since': ['standup'],

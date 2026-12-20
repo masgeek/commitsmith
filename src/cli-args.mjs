@@ -40,6 +40,7 @@ export const prMode = args.includes('--pr');
 export const prDraft = args.includes('--draft');
 export const prCreate = args.includes('--create');
 export const prAsBot = args.includes('--as-bot');
+export const prLinkIssues = !args.includes('--no-link-issues');
 export const releaseNotesMode = args.includes('--release-notes');
 export const noStyleHint = args.includes('--no-style');
 export const noScopeHint = args.includes('--no-scope-hint');
