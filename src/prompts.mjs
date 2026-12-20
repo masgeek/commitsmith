@@ -75,7 +75,14 @@ export function buildReleaseNotesPrompt({ commitsText, diff, context = '', maxCh
 }
 
 /** Pull-request title + description from a branch's commits and diff — used by `--pr`. */
-export function buildPullRequestPrompt({ commitsText, diff, feedback = '', template = '' }) {
+export function buildPullRequestPrompt({
+  commitsText,
+  diff,
+  feedback = '',
+  template = '',
+  issues = [],
+  issueSection = null,
+}) {
   return [
     'You write a GitHub pull request title and description for a branch, from its commits and code diff. Respond with ONLY a JSON object, nothing else — no markdown fences, no commentary.',
     '',
@@ -101,6 +108,11 @@ export function buildPullRequestPrompt({ commitsText, diff, feedback = '', templ
           '- Keep every heading and section of the template, in order, and fill each with real content from the commits and diff.',
           '- Keep checklists as markdown checkboxes; tick ("- [x]") only items the commits or diff clearly satisfy, leave the rest unticked.',
           '- Remove HTML comments and placeholder text; if a section does not apply, write "N/A" instead of deleting it.',
+          ...(issues.length > 0 && issueSection
+            ? [
+                `- Linked issues: put exactly these lines, unchanged, in the template's issue section ("${issueSection}"), one per line, and nowhere else: ${issues.join(' | ')}`,
+              ]
+            : []),
         ]
       : []),
     '- Output ONLY the JSON object.',

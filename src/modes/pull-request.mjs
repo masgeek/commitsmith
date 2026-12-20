@@ -22,13 +22,14 @@ import {
   formatCommitsForPrompt,
 } from '../parsing.mjs';
 import { findPullRequestTemplate } from '../pr-template.mjs';
+import { findIssueRefs, issueLines, findIssueSection, missingIssueLines } from '../issues.mjs';
 import { BREAKING_GITMOJI } from '../constants.mjs';
 import { extractTicket } from '../tickets.mjs';
 import { callModel } from '../providers/index.mjs';
 import { copyToClipboard } from '../clipboard.mjs';
 import { editMessageInEditor } from '../ui.mjs';
 import { canPrompt, chooseBranch } from '../pickers.mjs';
-import { prBase, prDraft, prCreate, prAsBot, autoYes, dryRun } from '../cli-args.mjs';
+import { prBase, prDraft, prCreate, prAsBot, prLinkIssues, autoYes, dryRun } from '../cli-args.mjs';
 import { die } from '../die.mjs';
 
 /** Breaking notes for the PR: commit footers, plus a pointer for any 💥 commit that has none. */
@@ -97,13 +98,18 @@ export async function preparePullRequest() {
   // Ticket from the branch name (feature/ABC-123-…) becomes a "Refs: ABC-123" line at the end of the description.
   const ticket = TICKETS.enabled ? extractTicket(head, TICKETS) : null;
 
+  const template = findPullRequestTemplate(baseRef);
+  const issues = prLinkIssues ? issueLines(findIssueRefs({ branch: head, commits })) : [];
+
   return {
     head,
     base,
     token,
+    issues,
+    issueSection: template ? findIssueSection(template.content) : null,
     ticketFooter: ticket ? `${TICKETS.footer}: ${ticket}` : '',
     existing,
-    template: findPullRequestTemplate(baseRef),
+    template,
     commits,
     commitsText: truncateDiff(formatCommitsForPrompt(commits), MAX_DIFF),
     diff: truncateDiff(getBranchDiff(baseRef, 'HEAD'), MAX_DIFF),
@@ -154,13 +160,25 @@ function openPullRequest({ head, base, title, body, draft, existing, token }) {
  * regenerate, copy, or cancel. The preview goes to stdout; status to stderr.
  */
 export async function runPullRequestMode(input, { interactive = false } = {}) {
-  const { head, base, token, existing, commitsText, diff, breaking, ticketFooter, template = null } = input;
+  const {
+    head,
+    base,
+    token,
+    existing,
+    commitsText,
+    diff,
+    breaking,
+    ticketFooter,
+    template = null,
+    issues = [],
+    issueSection = null,
+  } = input;
 
   async function generate(feedback = '') {
     let raw;
     try {
       raw = await callModel(
-        buildPullRequestPrompt({ commitsText, diff, feedback, template: template?.content }),
+        buildPullRequestPrompt({ commitsText, diff, feedback, template: template?.content, issues, issueSection }),
         `pull request for ${head}`
       );
     } catch (err) {
@@ -169,10 +187,13 @@ export async function runPullRequestMode(input, { interactive = false } = {}) {
     const pr = parsePullRequest(raw);
     if (!pr) die('Model returned an unusable pull request. Try again or check COMMITSMITH_MODEL.');
     // A template was sent but the model ignored it: fall back to the built-in layout.
-    const body =
-      template && pr.body
-        ? formatTemplatedPullRequestBody({ body: pr.body, breaking, footer: ticketFooter })
-        : formatPullRequestBody({ summary: pr.summary, testPlan: pr.testPlan, breaking, footer: ticketFooter });
+    const useTemplate = Boolean(template && pr.body);
+    // Issue lines the model left out (no issue section, or it dropped them) go at the end.
+    const missing = missingIssueLines(useTemplate ? pr.body : '', issues);
+    const footer = [...missing, ticketFooter].filter(Boolean).join('\n');
+    const body = useTemplate
+      ? formatTemplatedPullRequestBody({ body: pr.body, breaking, footer })
+      : formatPullRequestBody({ summary: pr.summary, testPlan: pr.testPlan, breaking, footer });
     return { title: withBreakingPrefix(pr.title, breaking), body };
   }
 
@@ -181,6 +202,15 @@ export async function runPullRequestMode(input, { interactive = false } = {}) {
     console.error(`Using the pull request template: ${template.path}`);
     if (template.others.length > 0)
       console.error(`(${template.others.length} other template(s) in that folder were skipped.)`);
+  }
+  if (issues.length > 0) {
+    console.error(`Linked issues: ${issues.join(', ')}`);
+    if (template)
+      console.error(
+        issueSection
+          ? `The template has an issue section ("${issueSection}"); they go there.`
+          : 'The template has no section for linking issues; they are added at the end.'
+      );
   }
   if (token)
     console.error(
