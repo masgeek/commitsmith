@@ -249,6 +249,7 @@ test('parsePullRequest cleans the title and lists, and rejects a missing title',
     title: 'feat(cli): add --pr',
     summary: ['adds pr mode'],
     testPlan: ['run it'],
+    body: '',
   });
   assert.equal(parsePullRequest('{"title":"  "}'), null);
   assert.equal(parsePullRequest('nothing'), null);

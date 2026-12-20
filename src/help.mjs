@@ -505,6 +505,7 @@ export const TOPICS = {
     ],
     notes: [
       'On a terminal it asks which branch to open the pull request against (the default branch preselected); --base skips the question.',
+      'If the repo has a pull request template (.github/, the root or docs/: pull_request_template.md, or the first file in a PULL_REQUEST_TEMPLATE/ folder), the description is that template filled in instead of the built-in Summary / Test plan layout.',
       'If a PR is already open for the branch it is updated, not duplicated. It never force-pushes.',
       'Needs the GitHub CLI (`gh auth login`). A ticket in the branch name adds a "Refs:" line.',
     ],

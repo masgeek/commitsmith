@@ -182,7 +182,25 @@ export function parsePullRequest(raw) {
     .replace(/^["'`]+|["'`]+$/g, '')
     .replace(/\.$/, '');
   if (!title) return null;
-  return { title, summary: cleanList(parsed.summary, 6), testPlan: cleanList(parsed.testPlan, 6) };
+  return {
+    title,
+    summary: cleanList(parsed.summary, 6),
+    testPlan: cleanList(parsed.testPlan, 6),
+    body: typeof parsed.body === 'string' ? parsed.body.trim() : '',
+  };
+}
+
+/**
+ * PR body from a filled-in repository template: the template text stays as is,
+ * breaking changes are added as their own section (unless the template already
+ * has one) and the ticket footer goes last.
+ */
+export function formatTemplatedPullRequestBody({ body, breaking = [], footer = '' }) {
+  const sections = [body.trim()];
+  if (breaking.length > 0 && !/^#+\s.*breaking/im.test(body))
+    sections.push(`## ⚠️ Breaking changes\n\n${breaking.map((b) => `- ${b}`).join('\n')}`);
+  if (footer) sections.push(footer);
+  return sections.join('\n\n');
 }
 
 /** "BREAKING CHANGE: …" footer lines found in commit messages ({ subject, body }[]), deduplicated. */

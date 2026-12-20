@@ -14,7 +14,14 @@ import {
 import { checkGh, findOpenPr, createPullRequest, updatePullRequest } from '../github.mjs';
 import { resolveBotToken } from '../github-auth.mjs';
 import { buildPullRequestPrompt } from '../prompts.mjs';
-import { parsePullRequest, extractBreakingNotes, formatPullRequestBody, formatCommitsForPrompt } from '../parsing.mjs';
+import {
+  parsePullRequest,
+  extractBreakingNotes,
+  formatPullRequestBody,
+  formatTemplatedPullRequestBody,
+  formatCommitsForPrompt,
+} from '../parsing.mjs';
+import { findPullRequestTemplate } from '../pr-template.mjs';
 import { BREAKING_GITMOJI } from '../constants.mjs';
 import { extractTicket } from '../tickets.mjs';
 import { callModel } from '../providers/index.mjs';
@@ -96,6 +103,7 @@ export async function preparePullRequest() {
     token,
     ticketFooter: ticket ? `${TICKETS.footer}: ${ticket}` : '',
     existing,
+    template: findPullRequestTemplate(baseRef),
     commits,
     commitsText: truncateDiff(formatCommitsForPrompt(commits), MAX_DIFF),
     diff: truncateDiff(getBranchDiff(baseRef, 'HEAD'), MAX_DIFF),
@@ -146,24 +154,34 @@ function openPullRequest({ head, base, title, body, draft, existing, token }) {
  * regenerate, copy, or cancel. The preview goes to stdout; status to stderr.
  */
 export async function runPullRequestMode(input, { interactive = false } = {}) {
-  const { head, base, token, existing, commitsText, diff, breaking, ticketFooter } = input;
+  const { head, base, token, existing, commitsText, diff, breaking, ticketFooter, template = null } = input;
 
   async function generate(feedback = '') {
     let raw;
     try {
-      raw = await callModel(buildPullRequestPrompt({ commitsText, diff, feedback }), `pull request for ${head}`);
+      raw = await callModel(
+        buildPullRequestPrompt({ commitsText, diff, feedback, template: template?.content }),
+        `pull request for ${head}`
+      );
     } catch (err) {
       die(err.message);
     }
     const pr = parsePullRequest(raw);
     if (!pr) die('Model returned an unusable pull request. Try again or check COMMITSMITH_MODEL.');
-    return {
-      title: withBreakingPrefix(pr.title, breaking),
-      body: formatPullRequestBody({ summary: pr.summary, testPlan: pr.testPlan, breaking, footer: ticketFooter }),
-    };
+    // A template was sent but the model ignored it: fall back to the built-in layout.
+    const body =
+      template && pr.body
+        ? formatTemplatedPullRequestBody({ body: pr.body, breaking, footer: ticketFooter })
+        : formatPullRequestBody({ summary: pr.summary, testPlan: pr.testPlan, breaking, footer: ticketFooter });
+    return { title: withBreakingPrefix(pr.title, breaking), body };
   }
 
   console.error(`Pull request: ${head} → ${base}`);
+  if (template) {
+    console.error(`Using the pull request template: ${template.path}`);
+    if (template.others.length > 0)
+      console.error(`(${template.others.length} other template(s) in that folder were skipped.)`);
+  }
   if (token)
     console.error(
       'It will be opened as a bot, not as your own GitHub login (the branch push still uses your git credentials).'

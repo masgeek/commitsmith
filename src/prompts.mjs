@@ -75,23 +75,37 @@ export function buildReleaseNotesPrompt({ commitsText, diff, context = '', maxCh
 }
 
 /** Pull-request title + description from a branch's commits and diff — used by `--pr`. */
-export function buildPullRequestPrompt({ commitsText, diff, feedback = '' }) {
+export function buildPullRequestPrompt({ commitsText, diff, feedback = '', template = '' }) {
   return [
     'You write a GitHub pull request title and description for a branch, from its commits and code diff. Respond with ONLY a JSON object, nothing else — no markdown fences, no commentary.',
     '',
     'JSON shape:',
     '{',
     '  "title": "conventional-commit style title: type(scope): subject, imperative, under 72 chars, no emoji",',
-    '  "summary": ["2-5 short bullets: what changed and why, for a reviewer"],',
-    '  "testPlan": ["1-5 short, concrete steps a reviewer can run to verify the change"]',
+    ...(template
+      ? [
+          '  "body": "the repository\'s pull request template below, filled in as markdown (a JSON string, newlines as \\n)"',
+        ]
+      : [
+          '  "summary": ["2-5 short bullets: what changed and why, for a reviewer"],',
+          '  "testPlan": ["1-5 short, concrete steps a reviewer can run to verify the change"]',
+        ]),
     '}',
     '',
     'Rules:',
     '- Describe the branch as ONE coherent change; do not just list commits.',
     '- Be specific and concrete (flags, files, behaviors), not generic.',
     '- Do not mention breaking changes here; they are added separately from the commit messages.',
+    ...(template
+      ? [
+          '- Keep every heading and section of the template, in order, and fill each with real content from the commits and diff.',
+          '- Keep checklists as markdown checkboxes; tick ("- [x]") only items the commits or diff clearly satisfy, leave the rest unticked.',
+          '- Remove HTML comments and placeholder text; if a section does not apply, write "N/A" instead of deleting it.',
+        ]
+      : []),
     '- Output ONLY the JSON object.',
     ...(feedback ? ['', `Additional instruction from the user (follow it): ${feedback}`] : []),
+    ...(template ? ['', 'Pull request template:', '<<<TEMPLATE', template, 'TEMPLATE>>>'] : []),
     '',
     'Commits:',
     commitsText || '(none)',

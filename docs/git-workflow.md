@@ -32,6 +32,13 @@ commitsmith --pr --base develop      # compare against / target another base (de
 - The description has **Summary**, **Breaking changes** and **Test plan** (unchecked
   boxes) sections. Breaking changes are lifted from the commits'
   `BREAKING CHANGE:` footers, not guessed again, and the title gets a leading 💥.
+- **Pull request template.** If the repo has one, the description is that template
+  filled in (headings kept, checklists ticked only when the diff supports it)
+  instead of the built-in layout; breaking changes are still added as their own
+  section and a ticket adds its `Refs:` line. It looks for `pull_request_template.md`
+  (or `.txt`, any case) in `.github/`, the repo root, then `docs/`, in the
+  checkout first and then on the base branch; a `PULL_REQUEST_TEMPLATE/` folder
+  is used (first file by name) when there is no single file.
 - In a terminal you get a menu: create, create as draft, edit the title, edit the
   description in `$EDITOR`, regenerate (optionally with an instruction), copy, or
   cancel. Without a terminal, `--pr` only previews unless you pass `--create`.
