@@ -488,7 +488,7 @@ export const TOPICS = {
     group: 'Pull requests',
     label: '--pr',
     summary: 'generate a PR title and description; open or update it via gh',
-    usage: ['commitsmith --pr [--base <branch>] [--create | -y] [--draft] [--as-bot] [--dry-run]'],
+    usage: ['commitsmith --pr [--base <branch>] [--create | -y] [--draft] [--as-bot] [--no-link-issues] [--dry-run]'],
     description:
       "Writes a pull request title and description from the branch's commits and diff, with Summary, Breaking changes (from commit footers) and Test plan sections. Preview only until you ask: --create pushes the branch if needed and opens the PR through the GitHub CLI.",
     options: [
@@ -496,6 +496,7 @@ export const TOPICS = {
       ['--create', 'Push and open the PR (or update the open one). -y does the same.'],
       ['--draft', 'Open as a draft.'],
       ['--as-bot', 'Create it as a bot instead of your own login (see: help init github).'],
+      ['--no-link-issues', 'Do not add "Closes #N" / "Refs #N" lines for issues found in the branch name and commits.'],
       ['--dry-run', 'Preview the title and description without creating or updating anything.'],
     ],
     examples: [
@@ -506,6 +507,7 @@ export const TOPICS = {
     notes: [
       'On a terminal it asks which branch to open the pull request against (the default branch preselected); --base skips the question.',
       'If the repo has a pull request template (.github/, the root or docs/: pull_request_template.md, or the first file in a PULL_REQUEST_TEMPLATE/ folder), the description is that template filled in instead of the built-in Summary / Test plan layout.',
+      'Issues are linked when found: "fixes #12" in a commit gives "Closes #12"; a number in the branch name (feature/12-…, issue-12) or a plain "#12" gives "Refs #12". They go in the template\'s issue section when it has one, else at the end.',
       'If a PR is already open for the branch it is updated, not duplicated. It never force-pushes.',
       'Needs the GitHub CLI (`gh auth login`). A ticket in the branch name adds a "Refs:" line.',
     ],
@@ -797,6 +799,7 @@ const FLAG_TOPICS = {
   '--output': 'release-notes',
   '--pr': 'pr',
   '--draft': 'pr',
+  '--no-link-issues': 'pr',
   '--create': 'pr',
   '--as-bot': 'pr',
   '--base': 'pr',

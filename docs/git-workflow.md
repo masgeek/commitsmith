@@ -39,6 +39,15 @@ commitsmith --pr --base develop      # compare against / target another base (de
   (or `.txt`, any case) in `.github/`, the repo root, then `docs/`, in the
   checkout first and then on the base branch; a `PULL_REQUEST_TEMPLATE/` folder
   is used (first file by name) when there is no single file.
+- **Linked issues.** Issue numbers are picked up from the commits and the branch
+  name: `fixes #12` / `closes #12` / `resolves #12` in a commit becomes
+  `Closes #12` (the only form that closes an issue on merge); a number in the
+  branch name (`feature/12-…`, `issue-12`, `gh-12`) or a plain `#12` in a commit
+  becomes `Refs #12`. A trailing `(#60)` on a subject is treated as a PR number
+  and ignored. With a template, `--pr` looks for an issue section (a heading
+  like "Related issues", or a line like `Closes #`) and tells you whether it
+  found one; the lines go there when it does, otherwise at the end of the
+  description. Pass `--no-link-issues` to skip all of this.
 - In a terminal you get a menu: create, create as draft, edit the title, edit the
   description in `$EDITOR`, regenerate (optionally with an instruction), copy, or
   cancel. Without a terminal, `--pr` only previews unless you pass `--create`.
